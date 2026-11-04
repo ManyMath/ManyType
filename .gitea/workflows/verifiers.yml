@@ -18,7 +18,13 @@ jobs:
         flutter --version
 
         '
-    - uses: actions/checkout@v4
+    - name: Assert Flutter 3.47.2 and Dart 3.13.2
+      working-directory: ${{ runner.temp }}
+      run: |
+        flutter --version --machine > "$RUNNER_TEMP/flutter-version-$GITHUB_RUN_ID.json"
+        grep -q '"frameworkVersion": "3.47.2"' "$RUNNER_TEMP/flutter-version-$GITHUB_RUN_ID.json"
+        grep -q '"dartSdkVersion": "3.13.2"' "$RUNNER_TEMP/flutter-version-$GITHUB_RUN_ID.json"
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
     - name: Verifier unit tests
       run: 'python3 scripts/verify_file_artifacts_test.py
 
