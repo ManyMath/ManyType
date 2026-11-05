@@ -3,6 +3,7 @@ name = "manytype_server"
 version = "0.1.0"
 edition = "2024"
 publish = false
+license = "MIT"
 
 [dependencies]
 manytype_transport = { path = "../../packages/anytype_flutter/rust/crates/manytype_transport" }
