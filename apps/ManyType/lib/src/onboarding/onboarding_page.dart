@@ -9,7 +9,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:anytype/anytype.dart' show AccountSummary;
 import 'package:manytype_core/manytype_core.dart' show generateMnemonic;
 import 'package:manyui/manyui.dart';
-import 'package:manyui_riverpod/manyui_riverpod.dart';
 
 import '../accounts/forget_account.dart';
 import '../state/accounts_providers.dart';
@@ -174,7 +173,7 @@ class OnboardingPage extends HookConsumerWidget {
     return MScaffold(
       header: const MAppHeader(
         title: 'ManyType',
-        actions: <Widget>[_ThemeToggle()],
+        actions: <Widget>[ThemeToggleButton()],
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -206,22 +205,6 @@ class OnboardingPage extends HookConsumerWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _ThemeToggle extends ConsumerWidget {
-  const _ThemeToggle();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return MIconButton(
-      icon: ref.watchMThemeMode(themeModeProvider) == MThemeMode.dark
-          ? MIconData.sun
-          : MIconData.moon,
-      label: 'Toggle theme',
-      size: MButtonSize.sm,
-      onPressed: () => ref.toggleMThemeMode(themeModeProvider),
     );
   }
 }

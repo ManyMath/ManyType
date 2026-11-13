@@ -5,7 +5,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:anytype/anytype.dart' show ObjectMeta;
 import 'package:manyui/manyui.dart';
 import 'package:manyui_hooks/manyui_hooks.dart';
-import 'package:manyui_riverpod/manyui_riverpod.dart';
 
 import '../state/accounts_providers.dart';
 import '../state/guest_demo.dart';
@@ -127,15 +126,7 @@ class HomePage extends HookConsumerWidget {
                       pageMaximized.value = false;
                     },
                   ),
-                MIconButton(
-                  icon:
-                      ref.watchMThemeMode(themeModeProvider) == MThemeMode.dark
-                      ? MIconData.sun
-                      : MIconData.moon,
-                  label: 'Toggle theme',
-                  size: MButtonSize.sm,
-                  onPressed: () => ref.toggleMThemeMode(themeModeProvider),
-                ),
+                const ThemeToggleButton(),
               ],
             ),
       body: session.when(
