@@ -42,6 +42,14 @@ class _SyncDialog extends HookConsumerWidget {
     final theme = MTheme.of(context);
     final syncControlsEnabled =
         state.supported && !state.busy && !state.restoring;
+    // Before sync was ever set up there is nothing to report, so the status
+    // rows stay away instead of listing "Never" four times.
+    final hasSyncFacts =
+        state.configSummary != null ||
+        state.configuredAt != null ||
+        state.lastProbeAt != null ||
+        state.lastSuccessfulSyncAt != null ||
+        state.lastError != null;
 
     useEffect(() {
       if (yamlController.value != state.networkConfigContent) {
@@ -91,8 +99,8 @@ class _SyncDialog extends HookConsumerWidget {
                 : 'Workspaces on this platform are offline-only.'
           : state.configSummary == null
           ? 'Connect this workspace to an any-sync coordinator.'
-          : 'A network config is loaded. Probe it to verify availability or '
-                'start a real sync.',
+          : 'A network config is loaded. Probe it to check availability, or '
+                'sync now.',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -104,7 +112,7 @@ class _SyncDialog extends HookConsumerWidget {
             ),
             const SizedBox(height: 16),
           ],
-          if (state.supported) ...<Widget>[
+          if (state.supported && hasSyncFacts) ...<Widget>[
             MInsetPanel(
               padding: const EdgeInsets.all(12),
               child: Column(
@@ -235,14 +243,22 @@ class _SyncDialog extends HookConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
+          const MDivider(),
           MAccordion(
             semanticLabel: 'Advanced sync setup',
+            // A heading under a hairline; the dialog is already the box.
+            style: const MAccordionStyleDelta(
+              surfaceBackgroundColor: Color(0x00000000),
+              surfaceBorderWidth: 0,
+              headerPadding: EdgeInsets.symmetric(vertical: 12),
+              bodyPadding: EdgeInsets.zero,
+            ),
             items: <MAccordionItem>[
               MAccordionItem(
                 id: 'advanced',
                 title: const Text('Advanced setup'),
                 content: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                  padding: const EdgeInsets.only(top: 4, bottom: 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[

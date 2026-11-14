@@ -8,6 +8,7 @@ import '../accounts/edit_account_field.dart';
 import '../accounts/forget_account.dart';
 import '../state/accounts_providers.dart';
 import '../state/session_provider.dart';
+import '../state/sync_controller.dart';
 
 class AccountView extends ConsumerWidget {
   const AccountView({
@@ -28,6 +29,7 @@ class AccountView extends ConsumerWidget {
     final config = ref.watch(sessionProvider).valueOrNull?.config;
     final server = config?.serverAddress;
     final recoveryPhrase = config?.mnemonic;
+    final syncSupported = ref.watch(nativeSyncSupportedProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -64,13 +66,6 @@ class AccountView extends ConsumerWidget {
                     Text(
                       account?.displayName ?? 'Account',
                       style: theme.typography.headlineLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Local identity and workspace settings',
-                      style: theme.typography.bodySmall.copyWith(
-                        color: theme.colors.mutedForeground,
-                      ),
                     ),
                     if (isLegacySharedDemo) ...<Widget>[
                       const SizedBox(height: 20),
@@ -199,6 +194,17 @@ class AccountView extends ConsumerWidget {
                         ),
                       ),
                     ),
+                    if (!syncSupported) ...<Widget>[
+                      const SizedBox(height: 24),
+                      Text('Sync', style: theme.typography.label),
+                      const SizedBox(height: 8),
+                      Text(
+                        syncUnavailableMessage,
+                        style: theme.typography.bodySmall.copyWith(
+                          color: theme.colors.mutedForeground,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 28),
                     Wrap(
                       spacing: 8,

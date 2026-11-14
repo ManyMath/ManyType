@@ -50,6 +50,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('Advanced setup'), findsOneWidget);
+    // Nothing was ever configured, so there are no status rows yet.
+    expect(find.text('Last probe'), findsNothing);
+    expect(find.text('Never'), findsNothing);
     expect(find.text('Server bootstrap').hitTestable(), findsNothing);
     await tester.tap(find.text('Advanced setup'));
     await tester.pump();

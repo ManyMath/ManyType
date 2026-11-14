@@ -625,12 +625,12 @@ class SyncController extends StateNotifier<SyncUiState> {
 }
 
 const String syncUnavailableMessage = kIsWeb
-    ? 'Sync is disabled in the browser editor. Your recovery identity and '
-          'documents stay in this browser; use ManyType on macOS or Linux to '
-          'configure and run device sync.'
-    : 'Sync is not available on this platform yet. Your recovery identity '
-          'and documents stay on this device; use ManyType on macOS or Linux '
-          'to configure and run device sync.';
+    ? 'Sync is not available in the browser. Your pages and recovery phrase '
+          'stay in this browser. To sync between devices, use ManyType on '
+          'macOS or Linux.'
+    : 'Sync is not available on this platform yet. Your pages and recovery '
+          'phrase stay on this device. To sync between devices, use ManyType '
+          'on macOS or Linux.';
 
 SyncConfigSummary _configSummary(
   NetworkConfigFile config,

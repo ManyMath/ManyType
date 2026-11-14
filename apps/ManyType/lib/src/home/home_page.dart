@@ -101,7 +101,8 @@ class HomePage extends HookConsumerWidget {
               actions: <Widget>[
                 if (session.valueOrNull != null &&
                     account != null &&
-                    !isLegacySharedDemo)
+                    !isLegacySharedDemo &&
+                    syncState.supported)
                   MIconButton(
                     icon: MIconData.refresh,
                     label: 'Configure sync',
@@ -240,7 +241,12 @@ class HomePage extends HookConsumerWidget {
                                     showAccount.value = true;
                                     pageMaximized.value = false;
                                   },
-                            onOpenSync: account == null || isLegacySharedDemo
+                            // Where sync cannot run, the Account page says
+                            // so once instead of a dead navigation entry.
+                            onOpenSync:
+                                account == null ||
+                                    isLegacySharedDemo ||
+                                    !syncState.supported
                                 ? null
                                 : () => showSyncDialog(
                                     context,

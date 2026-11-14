@@ -122,7 +122,7 @@ void main() {
 
     await tester.tap(accountControl);
     await tester.pump();
-    expect(find.text('Local identity and workspace settings'), findsOneWidget);
+    expect(find.text('Recovery phrase'), findsWidgets);
     final editName = find.byWidgetPredicate(
       (widget) => widget is MIconButton && widget.label == 'Edit Display name',
     );
@@ -264,6 +264,40 @@ void main() {
 
     expect(find.text(guestDemoSeedingTemplateMessage), findsOneWidget);
     expect(find.textContaining(_testMnemonic), findsNothing);
+  });
+
+  testWidgets('account page says once where sync cannot run', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    Future<void> pumpAccount({required bool syncSupported}) async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: ProviderScope(
+            key: ValueKey<bool>(syncSupported),
+            overrides: [
+              nativeSyncSupportedProvider.overrideWithValue(syncSupported),
+            ],
+            child: MWidgetsApp(
+              theme: MThemeData.light(),
+              home: AccountView(spaceId: spaceId, onBack: () {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await pumpAccount(syncSupported: true);
+    expect(find.textContaining('Sync is not available'), findsNothing);
+
+    await pumpAccount(syncSupported: false);
+    expect(find.textContaining('Sync is not available'), findsOneWidget);
+    expect(
+      find.textContaining('use ManyType on macOS or Linux'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('retired shared demo identity remains visibly restricted', (
