@@ -30,7 +30,7 @@ void main() {
     await tempBase.delete(recursive: true);
   });
 
-  testWidgets('welcome flow describes a fresh unsynced demo account', (
+  testWidgets('welcome flow offers the demo without a note under it', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(320, 568));
@@ -52,8 +52,8 @@ void main() {
     await tester.pump();
 
     expect(find.text('Explore demo workspace'), findsOneWidget);
-    expect(find.textContaining('fresh local account'), findsOneWidget);
-    expect(find.textContaining('Sync remains off'), findsOneWidget);
+    // The button says what it does; a note under it only repeated it.
+    expect(find.textContaining('fresh local account'), findsNothing);
     expect(find.textContaining('shared recovery phrase'), findsNothing);
     expect(find.bySemanticsLabel('Toggle theme'), findsOneWidget);
     expect(tester.takeException(), isNull);

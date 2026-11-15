@@ -44,10 +44,10 @@ class _RootGate extends ConsumerWidget {
 
     return currentId.when(
       loading: () => const MScaffold(
-        body: Center(child: MLoadingState(message: 'Loading account registry')),
+        body: Center(child: MLoadingState(message: 'Loading accounts')),
       ),
       error: (e, _) => _DemoRecoveryFailure(
-        message: 'Failed to load account registry: $e',
+        message: 'Could not load accounts: $e',
         onRetry: () => ref.invalidate(currentAccountIdProvider),
       ),
       data: (id) {
@@ -67,7 +67,7 @@ class _RootGate extends ConsumerWidget {
               loading: () =>
                   const _DemoPreparationGate(message: 'Checking workspace...'),
               error: (e, _) => _DemoRecoveryFailure(
-                message: 'Failed to load account registry: $e',
+                message: 'Could not load accounts: $e',
                 onRetry: () => ref.invalidate(accountsProvider),
               ),
               data: (account) {

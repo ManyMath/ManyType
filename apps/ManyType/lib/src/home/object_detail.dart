@@ -178,10 +178,7 @@ class ObjectDetailView extends HookConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                          if (schemaMeta != null)
-                            _SchemaKindLabel(meta: schemaMeta)
-                          else
-                            const SizedBox(height: 4),
+                          const SizedBox(height: 4),
                           if (titleBlock != null)
                             _EditableBlock(
                               key: ValueKey<String>(
@@ -352,26 +349,6 @@ class _SaveIndicator extends StatelessWidget {
   }
 }
 
-class _SchemaKindLabel extends StatelessWidget {
-  const _SchemaKindLabel({required this.meta});
-
-  final ObjectMeta meta;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Text(
-        isRelationObject(meta) ? 'RELATION' : 'TYPE',
-        style: MTheme.of(context).typography.caption.copyWith(
-          color: MTheme.of(context).colors.primary,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-}
-
 class _SchemaSummary extends StatelessWidget {
   const _SchemaSummary({required this.meta});
 
@@ -382,6 +359,9 @@ class _SchemaSummary extends StatelessWidget {
     final theme = MTheme.of(context);
     final key = meta.details['uniqueKey'];
     final format = meta.details['relationFormat'];
+    final hasKey = key != null && key.isNotEmpty;
+    final hasFormat = format != null && format.isNotEmpty;
+    if (!hasKey && !hasFormat) return const SizedBox.shrink();
     return DecoratedBox(
       decoration: BoxDecoration(
         color: theme.colors.muted,
@@ -392,28 +372,20 @@ class _SchemaSummary extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            MPropertyRow(
-              label: 'Kind',
-              layout: MPropertyRowLayout.inline,
-              value: Text(isRelationObject(meta) ? 'Relation' : 'Type'),
-            ),
-            if (key != null && key.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 12),
+            if (hasKey)
               MPropertyRow(
                 label: 'Key',
                 layout: MPropertyRowLayout.inline,
                 valueStyle: theme.typography.code,
                 value: Text(key),
               ),
-            ],
-            if (format != null && format.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 12),
+            if (hasKey && hasFormat) const SizedBox(height: 12),
+            if (hasFormat)
               MPropertyRow(
                 label: 'Value format',
                 layout: MPropertyRowLayout.inline,
-                value: Text(_relationFormatLabel(format)),
+                value: Text(relationFormatLabel(format)),
               ),
-            ],
           ],
         ),
       ),
@@ -421,7 +393,8 @@ class _SchemaSummary extends StatelessWidget {
   }
 }
 
-String _relationFormatLabel(String raw) {
+/// The name of a relation's value format, from its stored number.
+String relationFormatLabel(String raw) {
   final value = double.tryParse(raw)?.toInt();
   if (value == null) return raw;
   final format = RelationFormat.valueOf(value);
@@ -787,17 +760,29 @@ class _PropertiesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MAccordion(
-      semanticLabel: 'Page properties',
-      items: <MAccordionItem>[
-        MAccordionItem(
-          id: 'properties',
-          title: const Text('Properties'),
-          trailing: const MIcon(MIconData.tag, size: 16),
-          content: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-            child: _PropertiesPanel(objectId: objectId, spaceId: spaceId),
+    // A heading under a hairline, not a bordered card: the editor is one
+    // document and the properties are part of it.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const MDivider(),
+        MAccordion(
+          semanticLabel: 'Page properties',
+          style: const MAccordionStyleDelta(
+            surfaceBorderWidth: 0,
+            headerPadding: EdgeInsets.symmetric(vertical: 12),
+            bodyPadding: EdgeInsets.zero,
           ),
+          items: <MAccordionItem>[
+            MAccordionItem(
+              id: 'properties',
+              title: const Text('Properties'),
+              content: Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: _PropertiesPanel(objectId: objectId, spaceId: spaceId),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -1040,6 +1025,7 @@ class _RelationEditor extends HookConsumerWidget {
               MSelectItem(value: object.id, label: object.displayName),
           ],
           initialValue: null,
+          placeholder: 'Choose a page',
           onChanged: (value) => objectIdValue.value = value,
           semanticLabel: 'Property object value',
           enabled: !busy.value,
@@ -1077,6 +1063,7 @@ class _RelationEditor extends HookConsumerWidget {
                   MSelectItem(value: relation, label: relation.displayName),
               ],
               initialValue: null,
+              placeholder: 'Custom property',
               onChanged: pickRelation,
               semanticLabel: 'Relation',
               enabled: !busy.value,

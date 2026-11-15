@@ -232,10 +232,9 @@ class _WelcomeCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             const MSectionHeader(
-              title: 'Welcome to ManyType',
+              title: 'Get started',
               description:
-                  'Organize pages with types, properties, and links. Your '
-                  'changes are encrypted and stored on this device.',
+                  'Your pages are encrypted and stored on this device.',
               descriptionMaxLines: 5,
             ),
             const SizedBox(height: 24),
@@ -244,14 +243,6 @@ class _WelcomeCard extends StatelessWidget {
               child: const Text('Explore demo workspace'),
             ),
             const SizedBox(height: 12),
-            const MAlert(
-              variant: MAlertVariant.neutral,
-              message:
-                  'Each demo creates a fresh local account and recovery '
-                  'phrase, then copies in sample content. Sync remains off '
-                  'until you configure it.',
-            ),
-            const SizedBox(height: 8),
             MButton(
               variant: MButtonVariant.outline,
               onPressed: busy ? null : onCreate,

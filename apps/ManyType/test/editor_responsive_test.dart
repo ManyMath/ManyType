@@ -276,6 +276,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the browser account page leaves out the CLI server address', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final browser = ProviderContainer(
+      parent: container,
+      overrides: <Override>[
+        cliServerAddressEditableProvider.overrideWithValue(false),
+      ],
+    );
+    addTearDown(browser.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: browser,
+        child: MWidgetsApp(
+          theme: manyTypeLightTheme(),
+          home: AccountView(spaceId: spaceId, onBack: () {}),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.bySemanticsLabel('Copy Account ID'), findsOneWidget);
+    expect(find.text('CLI server address'), findsNothing);
+    expect(find.textContaining('command-line tool'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('maximized page restores the prior collapsed workspace', (
     tester,
   ) async {

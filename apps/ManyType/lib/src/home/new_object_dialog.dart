@@ -71,11 +71,6 @@ class _NewObjectDialog extends HookConsumerWidget {
 
     return MDialogContent(
       title: 'New ${section.singularLabel}',
-      description: switch (section) {
-        LibrarySection.pages => 'Create a page in this local workspace.',
-        LibrarySection.types => 'Define a reusable type for pages.',
-        LibrarySection.relations => 'Define a property and its value format.',
-      },
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -115,6 +110,7 @@ class _NewObjectDialog extends HookConsumerWidget {
                     MSelectItem(value: type.id, label: type.displayName),
                 ],
                 initialValue: null,
+                placeholder: 'No type',
                 onChanged: (value) => assignedType.value = value,
                 enabled: !busy.value,
                 semanticLabel: 'Page type',

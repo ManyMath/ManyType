@@ -22,6 +22,10 @@ final librarySectionProvider = StateProvider<LibrarySection>(
   (ref) => LibrarySection.pages,
 );
 
+/// Window width from which the workspace shows sidebar, list and editor side
+/// by side.
+const double _wideLayoutMinWidth = 1080;
+
 class HomePage extends HookConsumerWidget {
   const HomePage({super.key});
 
@@ -42,7 +46,11 @@ class HomePage extends HookConsumerWidget {
     final libraryCollapsed = useState(false);
     final pageMaximized = useState(false);
     final paneSizes = useMController<List<double>>(const <double>[0.36, 0.64]);
-    final compactHeader = MediaQuery.sizeOf(context).width < 640;
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final compactHeader = windowWidth < 640;
+    // The wide layout has the sidebar, which already leads to Account and
+    // Sync. The header only carries those two where there is no sidebar.
+    final hasSidebar = windowWidth >= _wideLayoutMinWidth;
     final isLegacySharedDemo = isLegacySharedDemoAccountId(account?.id);
 
     void selectSection(LibrarySection next) {
@@ -97,9 +105,10 @@ class HomePage extends HookConsumerWidget {
                     )
                   : compactHeader
                   ? null
-                  : _SyncStatusBadge(state: syncState),
+                  : _syncAttentionBadge(syncState),
               actions: <Widget>[
-                if (session.valueOrNull != null &&
+                if (!hasSidebar &&
+                    session.valueOrNull != null &&
                     account != null &&
                     !isLegacySharedDemo &&
                     syncState.supported)
@@ -115,11 +124,10 @@ class HomePage extends HookConsumerWidget {
                             spaceId: session.valueOrNull!.identity.spaceId,
                           ),
                   ),
-                if (account != null)
+                if (!hasSidebar && account != null)
                   MIconButton(
                     icon: MIconData.users,
                     label: 'Open account settings for ${account.displayName}',
-                    variant: MButtonVariant.outline,
                     size: MButtonSize.sm,
                     onPressed: () {
                       selectedObjectId.value = null;
@@ -164,7 +172,7 @@ class HomePage extends HookConsumerWidget {
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final wide = constraints.maxWidth >= 1080;
+                    final wide = constraints.maxWidth >= _wideLayoutMinWidth;
                     final listPane = _LibraryPane(
                       spaceId: spaceId,
                       section: section,
@@ -225,7 +233,6 @@ class HomePage extends HookConsumerWidget {
                           width: navigationCollapsed.value ? 60 : 232,
                           child: _WorkspaceSidebar(
                             spaceId: spaceId,
-                            accountName: account?.displayName,
                             section: section,
                             syncState: syncState,
                             showAccount: showAccount.value,
@@ -406,7 +413,6 @@ class _DetailSurface extends StatelessWidget {
 class _WorkspaceSidebar extends ConsumerWidget {
   const _WorkspaceSidebar({
     required this.spaceId,
-    required this.accountName,
     required this.section,
     required this.syncState,
     required this.showAccount,
@@ -419,7 +425,6 @@ class _WorkspaceSidebar extends ConsumerWidget {
   });
 
   final String spaceId;
-  final String? accountName;
   final LibrarySection section;
   final SyncUiState syncState;
   final bool showAccount;
@@ -501,13 +506,6 @@ class _WorkspaceSidebar extends ConsumerWidget {
                   onPressed: onOpenSync,
                 ),
               ],
-              const Spacer(),
-              MIcon(
-                MIconData.lock,
-                size: 14,
-                color: theme.colors.mutedForeground,
-                semanticLabel: 'Local-first workspace',
-              ),
             ],
           ),
         ),
@@ -521,51 +519,25 @@ class _WorkspaceSidebar extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(
-                children: <Widget>[
-                  _SpaceMark(label: accountName ?? 'M'),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          accountName ?? 'Local workspace',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.typography.label,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          isLegacySharedDemo
-                              ? 'Known shared identity'
-                              : 'Encrypted document changes',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.typography.caption.copyWith(
-                            color: theme.colors.mutedForeground,
-                          ),
-                        ),
-                      ],
-                    ),
+            // The workspace name is in the app header, which also shows it
+            // while this sidebar is collapsed.
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Semantics(
+                  expanded: true,
+                  child: MIconButton(
+                    icon: MIconData.chevronLeft,
+                    label: 'Collapse workspace navigation',
+                    size: MButtonSize.xs,
+                    tooltipPlacement: MTooltipPlacement.below,
+                    onPressed: onToggleCollapsed,
                   ),
-                  const SizedBox(width: 6),
-                  Semantics(
-                    expanded: true,
-                    child: MIconButton(
-                      icon: MIconData.chevronLeft,
-                      label: 'Collapse workspace navigation',
-                      size: MButtonSize.xs,
-                      tooltipPlacement: MTooltipPlacement.below,
-                      onPressed: onToggleCollapsed,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
             _SidebarRow(
               icon: MIconData.fileText,
               label: 'Pages',
@@ -614,57 +586,7 @@ class _WorkspaceSidebar extends ConsumerWidget {
                   padding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                 ),
               ),
-            const Spacer(),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(
-                children: <Widget>[
-                  MIcon(
-                    MIconData.lock,
-                    size: 14,
-                    color: theme.colors.mutedForeground,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Local-first workspace',
-                      style: theme.typography.caption.copyWith(
-                        color: theme.colors.mutedForeground,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SpaceMark extends StatelessWidget {
-  const _SpaceMark({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = MTheme.of(context);
-    final trimmed = label.trim();
-    return Container(
-      width: 36,
-      height: 36,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: theme.colors.primary,
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: Text(
-        trimmed.isEmpty ? 'M' : trimmed[0].toUpperCase(),
-        style: theme.typography.label.copyWith(
-          color: theme.colors.primaryForeground,
-          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -824,33 +746,22 @@ class _LibraryPane extends ConsumerWidget {
                     query,
                   );
                   if (sectionObjects.isEmpty) {
+                    // The "New ..." button right above says what to do.
                     return MEmptyState(
                       title: 'No ${section.label.toLowerCase()} yet',
-                      description: _emptyDescription(section),
                       alignment: MEmptyStateAlignment.start,
-                      leading: MIcon(_sectionIcon(section), size: 22),
-                      actions: <Widget>[
-                        MButton(
-                          size: MButtonSize.sm,
-                          onPressed: create,
-                          child: Text('Create ${section.singularLabel}'),
-                        ),
-                      ],
                     );
                   }
                   if (filtered.isEmpty) {
                     return MEmptyState(
-                      title: 'No matches',
-                      description:
-                          'Nothing in ${section.label.toLowerCase()} '
-                          'matches "$query".',
+                      title: 'Nothing matches "$query"',
                       alignment: MEmptyStateAlignment.start,
                     );
                   }
                   return ListView.separated(
                     padding: const EdgeInsets.only(bottom: 16),
                     itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 6),
+                    separatorBuilder: (_, __) => const MDivider(),
                     itemBuilder: (context, index) {
                       final meta = filtered[index];
                       return _ObjectTile(
@@ -869,12 +780,6 @@ class _LibraryPane extends ConsumerWidget {
     );
   }
 }
-
-String _emptyDescription(LibrarySection section) => switch (section) {
-  LibrarySection.pages => 'Create a page to start writing.',
-  LibrarySection.types => 'Define a type to organize related pages.',
-  LibrarySection.relations => 'Define a property for structured page data.',
-};
 
 MIconData _sectionIcon(LibrarySection section) => switch (section) {
   LibrarySection.pages => MIconData.fileText,
@@ -936,69 +841,29 @@ class _ObjectTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = MTheme.of(context);
-    final uniqueKey = meta.details['uniqueKey'];
-    final subtitle = <String>[
-      friendlyObjectType(meta),
-      if (uniqueKey != null && uniqueKey.isNotEmpty) uniqueKey,
-    ].join(' - ');
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: selected ? theme.colors.accent : theme.colors.card,
-        border: Border.all(color: theme.colors.border),
-        borderRadius: BorderRadius.circular(theme.radius),
-      ),
-      child: MListTile(
-        leading: _ObjectGlyph(meta: meta, selected: selected),
-        title: Text(
-          meta.displayName,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: MIcon(
-          MIconData.chevronRight,
-          size: 15,
-          color: theme.colors.mutedForeground,
-        ),
-        selected: selected,
-        onTap: onTap,
-        semanticLabel: 'Open ${friendlyObjectType(meta)} ${meta.displayName}',
-      ),
-    );
-  }
-}
-
-class _ObjectGlyph extends StatelessWidget {
-  const _ObjectGlyph({required this.meta, required this.selected});
-
-  final ObjectMeta meta;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = MTheme.of(context);
-    final icon = isTypeObject(meta)
-        ? MIconData.shapes
+    // A page row names the page's type and a relation row its value
+    // format. A type row needs nothing under its name.
+    final format = meta.details['relationFormat'];
+    final subtitle = isTypeObject(meta)
+        ? null
         : isRelationObject(meta)
-        ? MIconData.link
-        : MIconData.fileText;
-    return Container(
-      width: 32,
-      height: 32,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: selected ? theme.colors.primary : theme.colors.secondary,
-        borderRadius: BorderRadius.circular(6),
+        ? (format == null || format.isEmpty
+              ? null
+              : relationFormatLabel(format))
+        : friendlyObjectType(meta);
+
+    return MListTile(
+      title: Text(
+        meta.displayName,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
       ),
-      child: MIcon(
-        icon,
-        size: 16,
-        color: selected
-            ? theme.colors.primaryForeground
-            : theme.colors.secondaryForeground,
-      ),
+      subtitle: subtitle == null
+          ? null
+          : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      selected: selected,
+      onTap: onTap,
+      semanticLabel: 'Open ${friendlyObjectType(meta)} ${meta.displayName}',
     );
   }
 }
@@ -1011,52 +876,30 @@ class _EmptyDetailHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: MEmptyState(
-        leading: MIcon(_sectionIcon(section), size: 26),
-        title: 'Select a ${section.singularLabel}',
-        description: switch (section) {
-          LibrarySection.pages => 'Choose a page to read or edit it.',
-          LibrarySection.types => 'Choose a type to inspect its definition.',
-          LibrarySection.relations =>
-            'Choose a relation to inspect its value format.',
-        },
-      ),
+      child: MEmptyState(title: 'Select a ${section.singularLabel}'),
     );
   }
 }
 
-class _SyncStatusBadge extends StatelessWidget {
-  const _SyncStatusBadge({required this.state});
-
-  final SyncUiState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final variant = switch (state.status) {
-      SyncUiStatus.failed => MBadgeVariant.destructive,
-      SyncUiStatus.probeSucceeded ||
-      SyncUiStatus.syncSucceeded => MBadgeVariant.primary,
-      SyncUiStatus.ready ||
-      SyncUiStatus.localChangesPending ||
-      SyncUiStatus.probing ||
-      SyncUiStatus.syncing => MBadgeVariant.secondary,
-      SyncUiStatus.unsupported ||
-      SyncUiStatus.unconfigured => MBadgeVariant.outline,
-    };
-    final label = switch (state.status) {
-      SyncUiStatus.unsupported =>
-        kIsWeb ? 'Sync: native only' : 'Sync: unavailable',
-      SyncUiStatus.unconfigured => 'Sync: configure',
-      SyncUiStatus.ready => 'Sync: configured',
-      SyncUiStatus.probing => 'Probing...',
-      SyncUiStatus.syncing => 'Syncing...',
-      SyncUiStatus.probeSucceeded => 'Network OK',
-      SyncUiStatus.syncSucceeded => 'Synced',
-      SyncUiStatus.localChangesPending => 'Changes pending',
-      SyncUiStatus.failed => 'Sync error',
-    };
-    return MBadge(variant: variant, child: Text(label));
-  }
+/// A header badge for sync states that need attention. Settled states are
+/// reported by the Sync row in the sidebar.
+Widget? _syncAttentionBadge(SyncUiState state) {
+  final (variant, label) = switch (state.status) {
+    SyncUiStatus.failed => (MBadgeVariant.destructive, 'Sync error'),
+    SyncUiStatus.probing => (MBadgeVariant.secondary, 'Probing...'),
+    SyncUiStatus.syncing => (MBadgeVariant.secondary, 'Syncing...'),
+    SyncUiStatus.localChangesPending => (
+      MBadgeVariant.secondary,
+      'Changes pending',
+    ),
+    SyncUiStatus.unsupported ||
+    SyncUiStatus.unconfigured ||
+    SyncUiStatus.ready ||
+    SyncUiStatus.probeSucceeded ||
+    SyncUiStatus.syncSucceeded => (null, null),
+  };
+  if (variant == null || label == null) return null;
+  return MBadge(variant: variant, child: Text(label));
 }
 
 String _syncSummary(SyncUiStatus status) => switch (status) {

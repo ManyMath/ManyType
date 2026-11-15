@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -9,6 +10,10 @@ import '../accounts/forget_account.dart';
 import '../state/accounts_providers.dart';
 import '../state/session_provider.dart';
 import '../state/sync_controller.dart';
+
+/// Whether the account page offers the command-line tool's server address.
+/// A browser has no command-line tool to use it.
+final cliServerAddressEditableProvider = Provider<bool>((ref) => !kIsWeb);
 
 class AccountView extends ConsumerWidget {
   const AccountView({
@@ -30,6 +35,7 @@ class AccountView extends ConsumerWidget {
     final server = config?.serverAddress;
     final recoveryPhrase = config?.mnemonic;
     final syncSupported = ref.watch(nativeSyncSupportedProvider);
+    final showCliServer = ref.watch(cliServerAddressEditableProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -63,66 +69,53 @@ class AccountView extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Text(
-                      account?.displayName ?? 'Account',
-                      style: theme.typography.headlineLarge,
-                    ),
                     if (isLegacySharedDemo) ...<Widget>[
-                      const SizedBox(height: 20),
                       const MAlert(
                         variant: MAlertVariant.destructive,
                         message:
                             'This account is the public identity from an older '
                             'ManyType demo. Do not use it for private data.',
                       ),
+                      const SizedBox(height: 28),
                     ],
-                    const SizedBox(height: 28),
                     Text('Profile', style: theme.typography.label),
                     const SizedBox(height: 12),
-                    MInsetPanel(
-                      padding: const EdgeInsets.all(16),
-                      child: _EditableFact(
-                        label: 'Display name',
-                        value: account?.displayName,
-                        style: theme.typography.body,
-                        onEdit: account == null || isLegacySharedDemo
-                            ? null
-                            : () async {
-                                final name = await promptEditAccountField(
-                                  context,
-                                  title: 'Rename account',
-                                  label: 'Display name',
-                                  initialValue: account.displayName,
-                                );
-                                if (name != null &&
-                                    name != account.displayName) {
-                                  await ref
-                                      .read(accountsControllerProvider)
-                                      .rename(account.id, name);
-                                }
-                              },
-                      ),
+                    _EditableFact(
+                      label: 'Display name',
+                      value: account?.displayName,
+                      style: theme.typography.body,
+                      onEdit: account == null || isLegacySharedDemo
+                          ? null
+                          : () async {
+                              final name = await promptEditAccountField(
+                                context,
+                                title: 'Rename account',
+                                label: 'Display name',
+                                initialValue: account.displayName,
+                              );
+                              if (name != null && name != account.displayName) {
+                                await ref
+                                    .read(accountsControllerProvider)
+                                    .rename(account.id, name);
+                              }
+                            },
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 28),
                     Text('Workspace', style: theme.typography.label),
                     const SizedBox(height: 12),
-                    MInsetPanel(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          _CopyableFact(
-                            label: 'Account ID',
-                            value: account?.id,
-                          ),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 14),
-                            child: MDivider(),
-                          ),
-                          _CopyableFact(
-                            label: 'Personal space ID',
-                            value: spaceId,
-                          ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        _CopyableFact(label: 'Account ID', value: account?.id),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 14),
+                          child: MDivider(),
+                        ),
+                        _CopyableFact(
+                          label: 'Personal space ID',
+                          value: spaceId,
+                        ),
+                        if (showCliServer) ...<Widget>[
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 14),
                             child: MDivider(),
@@ -155,47 +148,36 @@ class AccountView extends ConsumerWidget {
                                   },
                           ),
                         ],
-                      ),
+                      ],
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 28),
                     Text('Recovery', style: theme.typography.label),
                     const SizedBox(height: 12),
-                    MInsetPanel(
-                      padding: const EdgeInsets.all(16),
-                      child: MPropertyRow(
-                        label: 'Recovery phrase',
-                        value: Text(
-                          isLegacySharedDemo
-                              ? 'Retired public demo phrase'
-                              : recoveryPhrase == null
-                              ? 'Unavailable'
-                              : '${recoveryPhrase.trim().split(RegExp(r'\s+')).length} words - keep private',
-                          style: theme.typography.body,
-                        ),
-                        trailing: MButton(
-                          variant: MButtonVariant.outline,
-                          size: MButtonSize.sm,
-                          semanticLabel: 'View recovery phrase',
-                          onPressed:
-                              recoveryPhrase == null || isLegacySharedDemo
-                              ? null
-                              : () => _showRecoveryPhraseDialog(
-                                  context,
-                                  recoveryPhrase,
-                                ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              MIcon(MIconData.eye, size: 16),
-                              SizedBox(width: 6),
-                              Text('View'),
-                            ],
-                          ),
-                        ),
+                    MPropertyRow(
+                      label: 'Recovery phrase',
+                      value: Text(
+                        isLegacySharedDemo
+                            ? 'Retired public demo phrase'
+                            : recoveryPhrase == null
+                            ? 'Unavailable'
+                            : '${recoveryPhrase.trim().split(RegExp(r'\s+')).length} words',
+                        style: theme.typography.body,
+                      ),
+                      trailing: MButton(
+                        variant: MButtonVariant.outline,
+                        size: MButtonSize.sm,
+                        semanticLabel: 'View recovery phrase',
+                        onPressed: recoveryPhrase == null || isLegacySharedDemo
+                            ? null
+                            : () => _showRecoveryPhraseDialog(
+                                context,
+                                recoveryPhrase,
+                              ),
+                        child: const Text('View'),
                       ),
                     ),
                     if (!syncSupported) ...<Widget>[
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 28),
                       Text('Sync', style: theme.typography.label),
                       const SizedBox(height: 8),
                       Text(

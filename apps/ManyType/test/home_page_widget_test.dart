@@ -101,8 +101,9 @@ void main() {
     await tester.pump();
 
     expect(find.text('No pages yet'), findsOneWidget);
-    expect(find.text('Create a page to start writing.'), findsOneWidget);
-    expect(find.text('Sync: configure'), findsOneWidget);
+    expect(find.text('Create a page to start writing.'), findsNothing);
+    // An unconfigured sync is the default state, so it gets no header badge.
+    expect(find.text('Sync: configure'), findsNothing);
     expect(find.bySemanticsLabel('Configure sync'), findsOneWidget);
 
     final accountControl = find.byWidgetPredicate(
@@ -138,6 +139,43 @@ void main() {
     expect(find.text('Copy phrase'), findsOneWidget);
   });
 
+  testWidgets('relation rows name their value format, not their key', (
+    tester,
+  ) async {
+    final relations = ProviderContainer(
+      parent: container,
+      overrides: <Override>[
+        librarySectionProvider.overrideWith((ref) => LibrarySection.relations),
+        objectsProvider.overrideWith(
+          (ref, spaceId) async => <ObjectMeta>[
+            ObjectMeta(
+              id: 'relation-1',
+              name: 'Due date',
+              types: const <String>['ot-relation'],
+              details: const <String, String>{
+                'uniqueKey': 'due-date',
+                'relationFormat': '4',
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(relations.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: relations,
+        child: MWidgetsApp(theme: MThemeData.light(), home: const HomePage()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Due date'), findsOneWidget);
+    expect(find.text('Date'), findsOneWidget);
+    expect(find.text('due-date'), findsNothing);
+  });
+
   testWidgets('compact workspace has no overflow at a phone viewport', (
     tester,
   ) async {
@@ -165,8 +203,11 @@ void main() {
   testWidgets(
     'desktop navigation and browser collapse, and section selection reopens',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1440, 900));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      // The header reads the window width from MediaQuery, which follows the
+      // view size and not the test surface size.
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -180,6 +221,22 @@ void main() {
         const ValueKey<String>('workspace-navigation'),
       );
       expect(tester.getSize(navigation).width, 232);
+      // The workspace name is shown once, in the header.
+      expect(find.text('Guest'), findsOneWidget);
+      // The sidebar leads to Account and Sync, so the header does not.
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is MListTile &&
+              widget.semanticLabel == 'Open sync settings',
+        ),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('Configure sync'), findsNothing);
+      expect(
+        find.bySemanticsLabel('Open account settings for Guest'),
+        findsNothing,
+      );
       expect(
         find.bySemanticsLabel('Collapse workspace navigation'),
         findsOneWidget,
