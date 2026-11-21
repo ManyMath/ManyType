@@ -164,6 +164,7 @@ class ObjectDetailView extends HookConsumerWidget {
               final bodyBlocks = result.blocks
                   .where((block) => block.id != 'title')
                   .toList(growable: false);
+              final listNumbers = numberedListPositions(bodyBlocks);
               final schemaMeta =
                   meta != null && (isTypeObject(meta) || isRelationObject(meta))
                   ? meta
@@ -217,7 +218,7 @@ class ObjectDetailView extends HookConsumerWidget {
                                 padding: const EdgeInsets.only(bottom: 8),
                                 child: _EditableBlock(
                                   block: bodyBlocks[index],
-                                  number: index + 1,
+                                  number: listNumbers[index],
                                   onSaveText: saveText,
                                   onSaveChecked: saveChecked,
                                 ),
@@ -241,6 +242,24 @@ class ObjectDetailView extends HookConsumerWidget {
       ],
     );
   }
+}
+
+/// The number each numbered-list block in [blocks] shows, or null for
+/// blocks of any other style. Every run of consecutive numbered-list
+/// blocks counts from 1; any other block ends the run. Blocks are flat in
+/// this editor, so there is no nesting to account for.
+List<int?> numberedListPositions(List<ReplayedBlockView> blocks) {
+  final numbers = <int?>[];
+  var run = 0;
+  for (final block in blocks) {
+    if (block.style == Block_Content_Text_Style.Numbered) {
+      numbers.add(++run);
+    } else {
+      run = 0;
+      numbers.add(null);
+    }
+  }
+  return numbers;
 }
 
 class _EditorToolbar extends StatelessWidget {
@@ -326,6 +345,7 @@ class _SaveIndicator extends StatelessWidget {
           MIcon(
             failed ? MIconData.info : MIconData.check,
             size: 14,
+            excludeFromSemantics: true,
             color: failed
                 ? theme.colors.destructive
                 : theme.colors.mutedForeground,
@@ -531,7 +551,9 @@ class _EditableBlock extends HookWidget {
       controller: controller,
       focusNode: focusNode,
       placeholder: title ? 'Untitled' : 'Write something...',
-      semanticLabel: title ? titleSemanticLabel ?? 'Page title' : 'Block text',
+      semanticLabel: title
+          ? titleSemanticLabel ?? 'Page title'
+          : _blockSemanticLabel(block.style, number),
       minLines: title ? 1 : null,
       maxLines: title ? 2 : null,
       textInputAction: title ? TextInputAction.done : TextInputAction.newline,
@@ -577,11 +599,14 @@ class _EditableBlock extends HookWidget {
             width: 30,
             child: Padding(
               padding: const EdgeInsets.only(top: 11),
-              child: Text(
-                '${number ?? 1}.',
-                textAlign: TextAlign.right,
-                style: theme.typography.bodySmall.copyWith(
-                  color: theme.colors.mutedForeground,
+              // The field's label carries the number for screen readers.
+              child: ExcludeSemantics(
+                child: Text(
+                  '${number ?? 1}.',
+                  textAlign: TextAlign.right,
+                  style: theme.typography.bodySmall.copyWith(
+                    color: theme.colors.mutedForeground,
+                  ),
                 ),
               ),
             ),
@@ -613,6 +638,7 @@ class _EditableBlock extends HookWidget {
             child: MIcon(
               MIconData.chevronRight,
               size: 16,
+              excludeFromSemantics: true,
               color: theme.colors.mutedForeground,
             ),
           ),
@@ -624,6 +650,22 @@ class _EditableBlock extends HookWidget {
     return field;
   }
 }
+
+String _blockSemanticLabel(Block_Content_Text_Style style, int? number) =>
+    switch (style) {
+      Block_Content_Text_Style.Header1 ||
+      Block_Content_Text_Style.Header2 ||
+      Block_Content_Text_Style.Header3 ||
+      Block_Content_Text_Style.Header4 => 'Heading',
+      Block_Content_Text_Style.Numbered => 'List item ${number ?? 1}',
+      Block_Content_Text_Style.Marked => 'List item',
+      Block_Content_Text_Style.Checkbox => 'Checklist item',
+      Block_Content_Text_Style.Quote => 'Quote',
+      Block_Content_Text_Style.Callout => 'Callout',
+      Block_Content_Text_Style.Toggle => 'Toggle',
+      Block_Content_Text_Style.Code => 'Code',
+      _ => 'Text',
+    };
 
 class _AddBlockComposer extends HookConsumerWidget {
   const _AddBlockComposer({required this.objectId});
@@ -667,7 +709,7 @@ class _AddBlockComposer extends HookConsumerWidget {
           child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              MIcon(MIconData.plus, size: 16),
+              MIcon(MIconData.plus, size: 16, excludeFromSemantics: true),
               SizedBox(width: 6),
               Text('Add block'),
             ],
@@ -701,7 +743,9 @@ class _AddBlockComposer extends HookConsumerWidget {
                   for (final value in NewBlockKind.values)
                     MSelectItem(value: value, label: value.label),
                 ],
-                initialValue: NewBlockKind.text,
+                // The composer remembers the last kind, so the picker has to
+                // show it when the composer opens again.
+                initialValue: kind.value,
                 onChanged: (value) => kind.value = value ?? NewBlockKind.text,
                 semanticLabel: 'Block kind',
                 enabled: !busy.value,

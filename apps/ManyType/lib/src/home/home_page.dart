@@ -577,7 +577,11 @@ class _WorkspaceSidebar extends ConsumerWidget {
               )
             else if (onOpenSync != null)
               MListTile(
-                leading: const MIcon(MIconData.refresh, size: 16),
+                leading: const MIcon(
+                  MIconData.refresh,
+                  size: 16,
+                  excludeFromSemantics: true,
+                ),
                 title: const Text('Sync'),
                 subtitle: Text(_syncSummary(syncState.status)),
                 semanticLabel: 'Open sync settings',
@@ -614,17 +618,20 @@ class _SidebarRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 3),
       child: MListTile(
-        leading: MIcon(icon, size: 16),
+        leading: MIcon(icon, size: 16, excludeFromSemantics: true),
         title: Text(label),
+        // The row's label already carries the count.
         trailing: count == null
             ? null
-            : Text(
-                '$count',
-                style: theme.typography.caption.copyWith(
-                  color: theme.colors.mutedForeground,
-                  fontFeatures: const <FontFeature>[
-                    FontFeature.tabularFigures(),
-                  ],
+            : ExcludeSemantics(
+                child: Text(
+                  '$count',
+                  style: theme.typography.caption.copyWith(
+                    color: theme.colors.mutedForeground,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                  ),
                 ),
               ),
         selected: selected,
@@ -718,7 +725,11 @@ class _LibraryPane extends ConsumerWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      const MIcon(MIconData.plus, size: 15),
+                      const MIcon(
+                        MIconData.plus,
+                        size: 15,
+                        excludeFromSemantics: true,
+                      ),
                       const SizedBox(width: 6),
                       Text('New ${section.singularLabel}'),
                     ],
@@ -798,7 +809,11 @@ class _SearchField extends HookConsumerWidget {
     final controller = useMController<String>(query);
     return MTextField(
       controller: controller,
-      leading: const MIcon(MIconData.search, size: 16),
+      leading: const MIcon(
+        MIconData.search,
+        size: 16,
+        excludeFromSemantics: true,
+      ),
       placeholder: 'Search ${section.label.toLowerCase()}',
       semanticLabel: 'Search ${section.label.toLowerCase()}',
       onChanged: (value) =>

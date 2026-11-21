@@ -299,6 +299,34 @@ void main() {
     },
   );
 
+  testWidgets('decorative icons stay out of the sidebar and button labels', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MWidgetsApp(theme: MThemeData.light(), home: const HomePage()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    for (final label in <String>['Pages, 0', 'Types, 0', 'Relations, 0']) {
+      final row = find.byWidgetPredicate(
+        (widget) => widget is MListTile && widget.semanticLabel == label,
+      );
+      expect(tester.getSemantics(row).label, label);
+    }
+    expect(find.bySemanticsLabel('New page'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Document|Add')), findsNothing);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
   testWidgets('demo preparation reports its current non-secret phase', (
     tester,
   ) async {

@@ -20,6 +20,7 @@ void main() {
   late Map<String, List<ReplayedBlockView>> blocksById;
   late List<String> saves;
   late Completer<void> insertGate;
+  late List<String> inserts;
   late ProviderContainer container;
 
   setUp(() async {
@@ -31,6 +32,7 @@ void main() {
     blocksById = <String, List<ReplayedBlockView>>{};
     saves = <String>[];
     insertGate = Completer<void>();
+    inserts = <String>[];
     container = ProviderContainer(
       overrides: <Override>[
         objectBlocksProvider.overrideWith(
@@ -50,7 +52,8 @@ void main() {
           saves.add('$objectId/$blockId=$value');
         }),
         objectsControllerProvider.overrideWith(
-          (ref) => _GatedObjectsController(ref, insertGate.future),
+          (ref) =>
+              _GatedObjectsController(ref, insertGate.future, inserts),
         ),
       ],
     );
@@ -145,6 +148,110 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('each run of numbered-list blocks counts from 1', (
+    tester,
+  ) async {
+    ReplayedBlockView block(String id, Block_Content_Text_Style style) =>
+        ReplayedBlockView(id: id, style: style, text: id);
+    const paragraph = Block_Content_Text_Style.Paragraph;
+    const numbered = Block_Content_Text_Style.Numbered;
+    blocksById['a'] = <ReplayedBlockView>[
+      title('Page A'),
+      block('intro', paragraph),
+      block('one', numbered),
+      block('two', numbered),
+      block('three', numbered),
+      block('aside', Block_Content_Text_Style.Quote),
+      block('again', numbered),
+      block('more', numbered),
+    ];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    final markers = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((text) => text.data)
+        .whereType<String>()
+        .where((data) => RegExp(r'^\d+\.$').hasMatch(data))
+        .toList();
+    expect(markers, <String>['1.', '2.', '3.', '1.', '2.']);
+    // The number reaches screen readers through the item's own label.
+    final semantics = tester.ensureSemantics();
+    await tester.pump();
+    expect(find.bySemanticsLabel('List item 3'), findsOneWidget);
+    expect(find.bySemanticsLabel('List item 2'), findsNWidgets(2));
+    expect(find.bySemanticsLabel('Quote'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^\d+\.$')), findsNothing);
+    semantics.dispose();
+    expect(tester.takeException(), isNull);
+  });
+
+  test('numberedListPositions restarts after any other block', () {
+    ReplayedBlockView block(Block_Content_Text_Style style) =>
+        ReplayedBlockView(id: '$style', style: style, text: '');
+    const n = Block_Content_Text_Style.Numbered;
+    const p = Block_Content_Text_Style.Paragraph;
+    const c = Block_Content_Text_Style.Checkbox;
+    expect(
+      numberedListPositions(<ReplayedBlockView>[
+        block(n),
+        block(p),
+        block(n),
+        block(n),
+        block(c),
+        block(n),
+      ]),
+      <int?>[1, null, 1, 2, null, 1],
+    );
+    expect(numberedListPositions(const <ReplayedBlockView>[]), isEmpty);
+  });
+
+  testWidgets('the add block composer shows the kind it will insert', (
+    tester,
+  ) async {
+    // Completed inside the test zone, so inserts finish under fake async.
+    insertGate = Completer<void>()..complete();
+    blocksById['a'] = <ReplayedBlockView>[title('Page A')];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    Finder newBlockField() => find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) =>
+            widget is MTextField && widget.semanticLabel == 'New block text',
+      ),
+      matching: find.byType(EditableText),
+    );
+
+    await tester.tap(find.text('Add block'));
+    await tester.pumpAndSettle();
+    await tester.enterText(newBlockField(), 'Passports');
+    await tester.ensureVisible(find.byType(MSelect<NewBlockKind>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(MSelect<NewBlockKind>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Numbered list').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['numbered:Passports']);
+
+    await tester.tap(find.text('Add block'));
+    await tester.pumpAndSettle();
+    final picker = tester.widget<MSelect<NewBlockKind>>(
+      find.byType(MSelect<NewBlockKind>),
+    );
+    expect(picker.initialValue, NewBlockKind.numbered);
+    await tester.enterText(newBlockField(), 'Chargers');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    expect(inserts, <String>['numbered:Passports', 'numbered:Chargers']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a block insert that finishes after the page closes is ignored', (
     tester,
   ) async {
@@ -180,9 +287,10 @@ void main() {
 }
 
 class _GatedObjectsController extends ObjectsController {
-  _GatedObjectsController(super.ref, this._gate);
+  _GatedObjectsController(super.ref, this._gate, this._inserts);
 
   final Future<void> _gate;
+  final List<String> _inserts;
 
   @override
   Future<InsertBlockResult?> insertBlock(
@@ -191,6 +299,7 @@ class _GatedObjectsController extends ObjectsController {
     NewBlockKind kind = NewBlockKind.text,
   }) async {
     await _gate;
+    _inserts.add('${kind.name}:$text');
     return null;
   }
 }
