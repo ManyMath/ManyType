@@ -52,6 +52,39 @@ void main() {
       expect(result.single.id, '3');
     });
 
+    test('skips built-in metadata such as ids and the creator', () {
+      final page = _meta(
+        id: 'bafyreipage',
+        name: 'Notes on engines',
+        details: {
+          'id': 'bafyreipage',
+          'creator': '_participant_bafyreicreator',
+          'type': 'bafyreitype',
+          '_manytypeGuestDemo': 'v1',
+        },
+      );
+      expect(filterObjectsForSearch([page], 'bafy'), isEmpty);
+      expect(filterObjectsForSearch([page], 'participant'), isEmpty);
+      expect(filterObjectsForSearch([page], 'v1'), isEmpty);
+      expect(filterObjectsForSearch([page], 'engines'), [page]);
+    });
+
+    test('matches a linked object by its name, not its id', () {
+      final page = _meta(
+        id: 'p',
+        name: 'Notes on engines',
+        details: {'owner': 'bafyreiada'},
+      );
+      final names = {'bafyreiada': 'Ada Lovelace'};
+      expect(filterObjectsForSearch([page], 'lovelace', objectNames: names), [
+        page,
+      ]);
+      expect(
+        filterObjectsForSearch([page], 'bafy', objectNames: names),
+        isEmpty,
+      );
+    });
+
     test('no match returns an empty list', () {
       expect(filterObjectsForSearch(metas, 'nonexistent-xyz'), isEmpty);
     });

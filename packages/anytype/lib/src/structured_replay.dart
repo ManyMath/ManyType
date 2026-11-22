@@ -11,7 +11,7 @@ import 'store/database.dart';
 
 /// Built-in object metadata that lives in the same `details` map as custom
 /// properties but should not be rendered as an editable user property.
-const _structuralRelationKeys = <String>{
+const structuralRelationKeys = <String>{
   'name',
   'id',
   'spaceId',
@@ -241,7 +241,7 @@ class ReplayedObjectRelations {
 /// Scoped to the same relation-value kinds [editRelationOffline] can write:
 /// string, string-list, bool, date (unix seconds), object-ref, and status/
 /// tag (via the option index). Built-in metadata is excluded via
-/// [_structuralRelationKeys].
+/// [structuralRelationKeys].
 Future<ReplayedObjectRelations?> replayObjectRelations(
   ManytypeDatabase db,
   CliConfig config,
@@ -331,7 +331,7 @@ Future<ReplayedObjectRelations?> replayObjectRelations(
 
   final relations = <ReplayedRelationView>[
     for (final entry in details.entries)
-      if (!_structuralRelationKeys.contains(entry.key) &&
+      if (!structuralRelationKeys.contains(entry.key) &&
           _hasVisibleRelationValue(entry.value))
         _buildRelationView(
           entry.key,

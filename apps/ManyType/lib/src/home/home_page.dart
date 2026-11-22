@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:anytype/anytype.dart' show ObjectMeta;
+import 'package:anytype/anytype.dart' show ObjectMeta, structuralRelationKeys;
 import 'package:manyui/manyui.dart';
 import 'package:manyui_hooks/manyui_hooks.dart';
 
@@ -755,6 +755,9 @@ class _LibraryPane extends ConsumerWidget {
                   final filtered = filterObjectsForSearch(
                     sectionObjects,
                     query,
+                    objectNames: <String, String>{
+                      for (final meta in allObjects) meta.id: meta.displayName,
+                    },
                   );
                   if (sectionObjects.isEmpty) {
                     // The "New ..." button right above says what to do.
@@ -822,8 +825,16 @@ class _SearchField extends HookConsumerWidget {
   }
 }
 
+/// The objects in [metas] whose name, type or property values contain
+/// [query]. Only what the person can see is searched: built-in metadata such
+/// as ids, creator and timestamps is skipped, and a property that points at
+/// another object matches on that object's name from [objectNames].
 @visibleForTesting
-List<ObjectMeta> filterObjectsForSearch(List<ObjectMeta> metas, String query) {
+List<ObjectMeta> filterObjectsForSearch(
+  List<ObjectMeta> metas,
+  String query, {
+  Map<String, String> objectNames = const <String, String>{},
+}) {
   final q = query.trim().toLowerCase();
   if (q.isEmpty) return metas;
   return metas
@@ -832,10 +843,12 @@ List<ObjectMeta> filterObjectsForSearch(List<ObjectMeta> metas, String query) {
             friendlyObjectType(meta).toLowerCase().contains(q)) {
           return true;
         }
-        for (final type in meta.types) {
-          if (type.toLowerCase().contains(q)) return true;
-        }
-        for (final value in meta.details.values) {
+        for (final entry in meta.details.entries) {
+          if (structuralRelationKeys.contains(entry.key) ||
+              entry.key.startsWith('_')) {
+            continue;
+          }
+          final value = objectNames[entry.value] ?? entry.value;
           if (value.toLowerCase().contains(q)) return true;
         }
         return false;
