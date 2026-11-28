@@ -48,6 +48,35 @@ void main() {
     expect(inserted.style, Block_Content_Text_Style.Paragraph);
   });
 
+  test('appends heading and bulleted list blocks', () async {
+    final created = await createCommand('Original text', db, config);
+
+    final heading = await insertBlockOffline(
+      created.objectId,
+      db,
+      config,
+      text: 'Section',
+      kind: NewBlockKind.heading,
+    );
+    final bullet = await insertBlockOffline(
+      created.objectId,
+      db,
+      config,
+      text: 'Point',
+      kind: NewBlockKind.bulleted,
+    );
+
+    final after = await replayObjectBlocks(db, config, created.objectId);
+    expect(
+      after!.blocks.singleWhere((b) => b.id == heading.blockId).style,
+      Block_Content_Text_Style.Header2,
+    );
+    expect(
+      after.blocks.singleWhere((b) => b.id == bullet.blockId).style,
+      Block_Content_Text_Style.Marked,
+    );
+  });
+
   test('appends a checkbox block', () async {
     final created = await createCommand('Original text', db, config);
 

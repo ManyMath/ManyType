@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart' show TextInputAction;
+import 'package:flutter/services.dart'
+    show KeyDownEvent, LogicalKeyboardKey, TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -93,6 +94,31 @@ class ObjectDetailView extends HookConsumerWidget {
         await ref
             .read(objectsControllerProvider)
             .editBlock(objectId, blockId: block.id, setChecked: value);
+        if (context.mounted && request == latestSaveRequest.value) {
+          saveState.value = _EditorSaveState.saved;
+        }
+      } catch (error) {
+        if (context.mounted && request == latestSaveRequest.value) {
+          saveState.value = _EditorSaveState.failed;
+          saveError.value = '$error';
+        }
+      } finally {
+        pendingSaveCount.value--;
+        if (context.mounted && pendingSaveCount.value > 0) {
+          saveState.value = _EditorSaveState.saving;
+        }
+      }
+    }
+
+    Future<void> removeBlock(ReplayedBlockView block) async {
+      final request = ++latestSaveRequest.value;
+      pendingSaveCount.value++;
+      saveState.value = _EditorSaveState.saving;
+      saveError.value = null;
+      try {
+        await ref
+            .read(objectsControllerProvider)
+            .removeBlock(objectId, blockId: block.id);
         if (context.mounted && request == latestSaveRequest.value) {
           saveState.value = _EditorSaveState.saved;
         }
@@ -221,6 +247,7 @@ class ObjectDetailView extends HookConsumerWidget {
                                   number: listNumbers[index],
                                   onSaveText: saveText,
                                   onSaveChecked: saveChecked,
+                                  onRemove: removeBlock,
                                 ),
                               ),
                             _AddBlockComposer(objectId: objectId),
@@ -441,6 +468,7 @@ typedef _SaveText =
     Future<void> Function(ReplayedBlockView block, String value);
 typedef _SaveChecked =
     Future<void> Function(ReplayedBlockView block, bool value);
+typedef _RemoveBlock = Future<void> Function(ReplayedBlockView block);
 
 class _EditableBlock extends HookWidget {
   const _EditableBlock({
@@ -451,11 +479,13 @@ class _EditableBlock extends HookWidget {
     this.title = false,
     this.titleSemanticLabel,
     this.number,
+    this.onRemove,
   });
 
   final ReplayedBlockView block;
   final _SaveText onSaveText;
   final _SaveChecked onSaveChecked;
+  final _RemoveBlock? onRemove;
   final bool title;
   final String? titleSemanticLabel;
   final int? number;
@@ -471,6 +501,31 @@ class _EditableBlock extends HookWidget {
     final saveTail = useRef<Future<void>>(Future<void>.value());
     final checkedController = useMController<bool>(block.checked ?? false);
     final pendingCheckedSaves = useRef(0);
+    final hovered = useState(false);
+    final focusWithin = useState(false);
+    final removing = useState(false);
+
+    Future<void> remove() async {
+      final onRemove = this.onRemove;
+      if (onRemove == null || removing.value) return;
+      removing.value = true;
+      await onRemove(block);
+      if (context.mounted) removing.value = false;
+    }
+
+    // Backspace in an empty block removes it, as in most editors.
+    focusNode.onKeyEvent = (node, event) {
+      if (onRemove != null &&
+          event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.backspace &&
+          controller.value.isEmpty) {
+        // Keep the caret in the document: move to the block above first.
+        node.previousFocus();
+        unawaited(remove());
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    };
 
     Future<void> commit([String? submitted]) {
       final value = submitted ?? controller.value;
@@ -574,6 +629,56 @@ class _EditableBlock extends HookWidget {
     );
 
     if (title) return field;
+    final content = _styledBlock(
+      theme,
+      field,
+      checkedController,
+      toggleChecked,
+    );
+    if (onRemove == null) return content;
+    final showRemove = hovered.value || focusWithin.value;
+    return MouseRegion(
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (value) => focusWithin.value = value,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(child: content),
+            const SizedBox(width: 4),
+            Padding(
+              padding: const EdgeInsets.only(top: 5),
+              // Kept in the layout so text does not shift when it appears.
+              // Out of the Tab order, so Tab still moves from block to
+              // block; screen readers still reach it.
+              child: Visibility.maintain(
+                visible: showRemove,
+                child: ExcludeFocus(
+                  child: MIconButton(
+                    icon: MIconData.trash,
+                    label: 'Remove block',
+                    size: MButtonSize.sm,
+                    variant: MButtonVariant.ghost,
+                    onPressed: removing.value ? null : remove,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _styledBlock(
+    MThemeData theme,
+    Widget field,
+    MController<bool> checkedController,
+    Future<void> Function(bool value) toggleChecked,
+  ) {
     if (block.style == Block_Content_Text_Style.Checkbox) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -591,22 +696,23 @@ class _EditableBlock extends HookWidget {
         ],
       );
     }
-    if (block.style == Block_Content_Text_Style.Numbered) {
+    if (block.style == Block_Content_Text_Style.Numbered ||
+        block.style == Block_Content_Text_Style.Marked) {
       return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
         children: <Widget>[
           SizedBox(
             width: 30,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 11),
-              // The field's label carries the number for screen readers.
-              child: ExcludeSemantics(
-                child: Text(
-                  '${number ?? 1}.',
-                  textAlign: TextAlign.right,
-                  style: theme.typography.bodySmall.copyWith(
-                    color: theme.colors.mutedForeground,
-                  ),
+            // The field's label carries the number for screen readers.
+            child: ExcludeSemantics(
+              child: Text(
+                block.style == Block_Content_Text_Style.Numbered
+                    ? '${number ?? 1}.'
+                    : '\u2022',
+                textAlign: TextAlign.right,
+                style: theme.typography.body.copyWith(
+                  color: theme.colors.mutedForeground,
                 ),
               ),
             ),
@@ -740,7 +846,7 @@ class _AddBlockComposer extends HookConsumerWidget {
             builder: (context, constraints) {
               final picker = MSelect<NewBlockKind>(
                 items: <MSelectItem<NewBlockKind>>[
-                  for (final value in NewBlockKind.values)
+                  for (final value in editorBlockKinds)
                     MSelectItem(value: value, label: value.label),
                 ],
                 // The composer remembers the last kind, so the picker has to

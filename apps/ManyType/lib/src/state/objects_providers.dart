@@ -316,8 +316,23 @@ extension NewBlockKindLabel on NewBlockKind {
     NewBlockKind.toggle => 'Toggle',
     NewBlockKind.quote => 'Quote',
     NewBlockKind.callout => 'Callout',
+    NewBlockKind.heading => 'Heading',
+    NewBlockKind.bulleted => 'Bulleted list',
   };
 }
+
+/// The block kinds the editor offers, in the order a writer reaches for
+/// them.
+const editorBlockKinds = <NewBlockKind>[
+  NewBlockKind.text,
+  NewBlockKind.heading,
+  NewBlockKind.bulleted,
+  NewBlockKind.numbered,
+  NewBlockKind.checkbox,
+  NewBlockKind.toggle,
+  NewBlockKind.quote,
+  NewBlockKind.callout,
+];
 
 /// Object mutations. Create is fully offline (signed changes persisted to
 /// the local Drift store); the list provider is invalidated afterwards so
@@ -584,6 +599,29 @@ class ObjectsController {
       session.config,
       text: text,
       kind: kind,
+    );
+    _ref.invalidate(objectBlocksProvider(objectId));
+    _ref.invalidate(objectDetailProvider(objectId));
+    return result;
+  });
+
+  /// Removes one content block from [objectId] via `removeBlockOffline` and
+  /// refreshes the block views. Returns null when no session is open.
+  Future<RemoveBlockResult?> removeBlock(
+    String objectId, {
+    required String blockId,
+  }) => _runMutation(() async {
+    final session = await _ref.read(sessionProvider.future);
+    if (session == null) {
+      return null;
+    }
+    await _markLocalChangesPending();
+    final result = await removeBlockOffline(
+      objectId,
+      session.db,
+      session.config,
+      blockId: blockId,
+      identityOverride: session.identity,
     );
     _ref.invalidate(objectBlocksProvider(objectId));
     _ref.invalidate(objectDetailProvider(objectId));

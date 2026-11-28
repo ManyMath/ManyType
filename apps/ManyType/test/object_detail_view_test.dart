@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -52,8 +53,7 @@ void main() {
           saves.add('$objectId/$blockId=$value');
         }),
         objectsControllerProvider.overrideWith(
-          (ref) =>
-              _GatedObjectsController(ref, insertGate.future, inserts),
+          (ref) => _GatedObjectsController(ref, insertGate.future, inserts),
         ),
       ],
     );
@@ -148,9 +148,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('each run of numbered-list blocks counts from 1', (
-    tester,
-  ) async {
+  testWidgets('each run of numbered-list blocks counts from 1', (tester) async {
     ReplayedBlockView block(String id, Block_Content_Text_Style style) =>
         ReplayedBlockView(id: id, style: style, text: id);
     const paragraph = Block_Content_Text_Style.Paragraph;
@@ -184,6 +182,45 @@ void main() {
     expect(find.bySemanticsLabel('Quote'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'^\d+\.$')), findsNothing);
     semantics.dispose();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('headings and bulleted lists can be added and are shown', (
+    tester,
+  ) async {
+    blocksById['a'] = <ReplayedBlockView>[
+      title('Page A'),
+      const ReplayedBlockView(
+        id: 'h',
+        style: Block_Content_Text_Style.Header2,
+        text: 'Section',
+      ),
+      const ReplayedBlockView(
+        id: 'b',
+        style: Block_Content_Text_Style.Marked,
+        text: 'Point',
+      ),
+    ];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    expect(find.text('\u2022'), findsOneWidget);
+    final semantics = tester.ensureSemantics();
+    await tester.pump();
+    expect(find.bySemanticsLabel('Heading'), findsOneWidget);
+    expect(find.bySemanticsLabel('List item'), findsOneWidget);
+    semantics.dispose();
+
+    await tester.tap(find.text('Add block'));
+    await tester.pumpAndSettle();
+    final picker = tester.widget<MSelect<NewBlockKind>>(
+      find.byType(MSelect<NewBlockKind>),
+    );
+    expect(
+      picker.items.map((item) => item.label),
+      containsAllInOrder(<String>['Text', 'Heading', 'Bulleted list']),
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -252,6 +289,54 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a block can be removed with its button or with Backspace', (
+    tester,
+  ) async {
+    blocksById['a'] = <ReplayedBlockView>[
+      title('Page A'),
+      const ReplayedBlockView(
+        id: 'kept',
+        style: Block_Content_Text_Style.Paragraph,
+        text: 'Kept',
+      ),
+      const ReplayedBlockView(
+        id: 'empty',
+        style: Block_Content_Text_Style.Numbered,
+        text: '',
+      ),
+    ];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    // One button per block; the title has none.
+    final removeButtons = find.byWidgetPredicate(
+      (widget) => widget is MIconButton && widget.label == 'Remove block',
+    );
+    expect(removeButtons, findsNWidgets(2));
+    await tester.tap(removeButtons.first);
+    await tester.pump();
+    expect(inserts, <String>['removed:a/kept']);
+
+    // Backspace in a block that has text edits the text.
+    final fields = find.byType(EditableText);
+    await tester.tap(fields.at(1));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.pump();
+    expect(inserts, <String>['removed:a/kept']);
+
+    await tester.tap(fields.at(2));
+    await tester.pump();
+    final above = tester.widget<EditableText>(fields.at(1)).focusNode;
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.pump();
+    expect(inserts, <String>['removed:a/kept', 'removed:a/empty']);
+    // The caret moves to the block above, not out of the document.
+    expect(FocusManager.instance.primaryFocus, above);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a block insert that finishes after the page closes is ignored', (
     tester,
   ) async {
@@ -300,6 +385,15 @@ class _GatedObjectsController extends ObjectsController {
   }) async {
     await _gate;
     _inserts.add('${kind.name}:$text');
+    return null;
+  }
+
+  @override
+  Future<RemoveBlockResult?> removeBlock(
+    String objectId, {
+    required String blockId,
+  }) async {
+    _inserts.add('removed:$objectId/$blockId');
     return null;
   }
 }

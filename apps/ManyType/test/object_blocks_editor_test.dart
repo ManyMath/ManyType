@@ -206,6 +206,23 @@ nodes:
     },
   );
 
+  test('removeBlock takes a block off the page', () async {
+    final controller = container.read(objectsControllerProvider);
+    final created = await controller.create('Original title');
+    final inserted = await controller.insertBlock(
+      created!.objectId,
+      text: 'Short-lived',
+    );
+
+    await controller.removeBlock(created.objectId, blockId: inserted!.blockId);
+
+    final after = await container.read(
+      objectBlocksProvider(created.objectId).future,
+    );
+    expect(after!.blocks.map((b) => b.id), isNot(contains(inserted.blockId)));
+    expect(after.blocks.map((b) => b.id), contains('title'));
+  });
+
   test('demo template seeds real editable content once per account', () async {
     final controller = container.read(objectsControllerProvider);
     final objectId = await controller.seedDemoTemplate();
