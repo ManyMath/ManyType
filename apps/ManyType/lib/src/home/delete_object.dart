@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:manyui/manyui.dart';
 
 import '../state/objects_providers.dart';
+import '../state/sync_controller.dart';
 
 /// Confirms and deletes object [objectId] ([displayName] for the prompt) in
 /// [spaceId].
@@ -22,13 +23,15 @@ Future<bool> confirmDeleteObject(
   required String spaceId,
   required String displayName,
 }) async {
+  // Only a workspace that can sync has other devices to tell.
+  final canSync = ref.read(nativeSyncSupportedProvider);
   final confirmed = await showMConfirmDialog(
     context,
     title: 'Delete "$displayName"?',
-    message:
-        'This marks the object deleted on this device right away and cannot '
-        'be undone from here. The delete only reaches your other devices once '
-        'you sync.',
+    message: canSync
+        ? 'This cannot be undone. Your other devices remove it the next '
+              'time you sync.'
+        : 'This cannot be undone.',
     confirmLabel: 'Delete',
     confirmVariant: MButtonVariant.destructive,
   );

@@ -9,11 +9,13 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:anytype/anytype.dart';
-import 'package:manytype_protocol/models.dart' show Block_Content_Text_Style;
+import 'package:manytype_protocol/models.dart'
+    show Block_Content_Text_Style, RelationFormat;
 import 'package:manyui/manyui.dart';
 
 import 'package:manytype/src/home/object_detail.dart';
 import 'package:manytype/src/state/objects_providers.dart';
+import 'package:manytype/src/state/sync_controller.dart';
 import 'package:manytype/src/theme.dart';
 
 void main() {
@@ -22,6 +24,8 @@ void main() {
   late List<String> saves;
   late Completer<void> insertGate;
   late List<String> inserts;
+  late List<ObjectMeta> objects;
+  late ReplayedObjectRelations? relations;
   late ProviderContainer container;
 
   setUp(() async {
@@ -34,6 +38,8 @@ void main() {
     saves = <String>[];
     insertGate = Completer<void>();
     inserts = <String>[];
+    objects = <ObjectMeta>[];
+    relations = null;
     container = ProviderContainer(
       overrides: <Override>[
         objectBlocksProvider.overrideWith(
@@ -43,8 +49,10 @@ void main() {
             blocks: blocksById[objectId] ?? const <ReplayedBlockView>[],
           ),
         ),
-        objectsProvider.overrideWith((ref, spaceId) async => <ObjectMeta>[]),
-        objectRelationsProvider.overrideWith((ref, objectId) async => null),
+        objectsProvider.overrideWith((ref, spaceId) async => objects),
+        objectRelationsProvider.overrideWith(
+          (ref, objectId) async => relations,
+        ),
         objectBlockTextSaverProvider.overrideWithValue((
           objectId,
           blockId,
@@ -221,6 +229,136 @@ void main() {
       picker.items.map((item) => item.label),
       containsAllInOrder(<String>['Text', 'Heading', 'Bulleted list']),
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a chosen relation does not ask for a key or a format', (
+    tester,
+  ) async {
+    objects = <ObjectMeta>[
+      ObjectMeta(
+        id: 'rel-done',
+        name: 'Done',
+        types: const <String>['ot-relation'],
+        details: const <String, String>{
+          'uniqueKey': 'done',
+          'relationFormat': '6',
+        },
+      ),
+    ];
+    blocksById['a'] = <ReplayedBlockView>[title('Page A')];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+    await tester.tap(find.text('Properties'));
+    await tester.pumpAndSettle();
+
+    Finder field(String label) => find.byWidgetPredicate(
+      (widget) => widget is MTextField && widget.semanticLabel == label,
+    );
+    expect(field('Property key'), findsOneWidget);
+
+    await tester.ensureVisible(find.byType(MSelect<ObjectMeta?>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(MSelect<ObjectMeta?>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done').last);
+    await tester.pumpAndSettle();
+
+    expect(field('Property key'), findsNothing);
+    expect(find.text('Format'), findsNothing);
+    expect(find.byType(MCheckbox), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('delete names what it deletes and mentions sync only if '
+      'the workspace syncs', (tester) async {
+    objects = <ObjectMeta>[
+      ObjectMeta(id: 'a', name: 'Page A', types: const <String>['ot-page']),
+    ];
+    blocksById['a'] = <ReplayedBlockView>[title('Page A')];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+
+    final root = container;
+    addTearDown(() => container = root);
+    for (final canSync in <bool>[false, true]) {
+      final child = ProviderContainer(
+        parent: root,
+        overrides: <Override>[
+          nativeSyncSupportedProvider.overrideWithValue(canSync),
+        ],
+      );
+      addTearDown(child.dispose);
+      container = child;
+      await pumpDetail(tester, selected);
+      await tester.tap(find.bySemanticsLabel('Delete page'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete "Page A"?'), findsOneWidget);
+      expect(find.textContaining('cannot be undone'), findsOneWidget);
+      expect(
+        find.textContaining('next time you sync'),
+        canSync ? findsOneWidget : findsNothing,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a relation shows its name field apart from its key and '
+      'format', (tester) async {
+    objects = <ObjectMeta>[
+      ObjectMeta(
+        id: 'a',
+        name: 'Status',
+        types: const <String>['ot-relation'],
+        details: const <String, String>{
+          'uniqueKey': 'status',
+          'relationFormat': '0',
+        },
+      ),
+    ];
+    blocksById['a'] = <ReplayedBlockView>[title('Status')];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    final semantics = tester.ensureSemantics();
+    await pumpDetail(tester, selected);
+
+    // The format the New relation dialog calls Text.
+    expect(find.text('Text'), findsOneWidget);
+    expect(find.text('Long text'), findsNothing);
+    final nameField = find.byWidgetPredicate(
+      (widget) =>
+          widget is MTextField && widget.semanticLabel == 'Relation name',
+    );
+    expect(tester.getSemantics(nameField).label, 'Relation name');
+    semantics.dispose();
+  });
+
+  testWidgets('narrow property rows start at the left edge', (tester) async {
+    relations = const ReplayedObjectRelations(
+      objectId: 'a',
+      relations: <ReplayedRelationView>[
+        ReplayedRelationView(
+          key: 'status',
+          format: RelationFormat.shorttext,
+          stringValue: 'Finished',
+        ),
+      ],
+    );
+    blocksById['a'] = <ReplayedBlockView>[title('Page A')];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+    await tester.binding.setSurfaceSize(const Size(360, 900));
+    await tester.pump();
+    await tester.tap(find.text('Properties'));
+    await tester.pumpAndSettle();
+
+    final left = tester.getTopLeft(find.text('Add property').first).dx;
+    expect(tester.getTopLeft(find.text('Status')).dx, left);
+    expect(tester.getTopLeft(find.text('Finished')).dx, left);
     expect(tester.takeException(), isNull);
   });
 

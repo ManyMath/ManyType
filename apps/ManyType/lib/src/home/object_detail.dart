@@ -153,6 +153,13 @@ class ObjectDetailView extends HookConsumerWidget {
           saveState: saveState.value,
           onBack: onBack,
           onDelete: deleteObject,
+          deleteLabel: meta == null
+              ? 'Delete'
+              : isTypeObject(meta)
+              ? 'Delete type'
+              : isRelationObject(meta)
+              ? 'Delete relation'
+              : 'Delete page',
           maximized: maximized,
           onToggleMaximized: onToggleMaximized,
         ),
@@ -230,7 +237,12 @@ class ObjectDetailView extends HookConsumerWidget {
                             ),
                           const SizedBox(height: 20),
                           if (schemaMeta != null)
-                            _SchemaSummary(meta: schemaMeta)
+                            // Its own node, so a screen reader does not read
+                            // the key and format as part of the name field.
+                            Semantics(
+                              container: true,
+                              child: _SchemaSummary(meta: schemaMeta),
+                            )
                           else ...<Widget>[
                             for (
                               var index = 0;
@@ -294,10 +306,12 @@ class _EditorToolbar extends StatelessWidget {
     required this.saveState,
     required this.onBack,
     required this.onDelete,
+    required this.deleteLabel,
     required this.maximized,
     required this.onToggleMaximized,
   });
 
+  final String deleteLabel;
   final _EditorSaveState saveState;
   final VoidCallback? onBack;
   final VoidCallback onDelete;
@@ -338,7 +352,7 @@ class _EditorToolbar extends StatelessWidget {
             ],
             MIconButton(
               icon: MIconData.trash,
-              label: 'Delete object',
+              label: deleteLabel,
               size: MButtonSize.sm,
               variant: MButtonVariant.ghost,
               onPressed: onDelete,
@@ -448,7 +462,8 @@ String relationFormatLabel(String raw) {
   if (format == null) return raw;
   return switch (format) {
     RelationFormat.shorttext => 'Short text',
-    RelationFormat.longtext => 'Long text',
+    // What the New relation dialog calls 'Text'.
+    RelationFormat.longtext => 'Text',
     RelationFormat.checkbox => 'Checkbox',
     RelationFormat.status => 'Status',
     RelationFormat.tag => 'Tag',
@@ -976,7 +991,10 @@ class _PropertiesPanel extends ConsumerWidget {
                 ),
               );
             }
+            // Stretched, so a narrow row that stacks its label over its value
+            // starts at the left edge instead of centring.
             return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 for (var index = 0; index < values.length; index++) ...<Widget>[
                   MPropertyRow(
@@ -1090,6 +1108,9 @@ class _RelationEditor extends HookConsumerWidget {
     final objectIdValue = useState<String?>(null);
     final busy = useState(false);
     final error = useState<String?>(null);
+    // A chosen relation fixes the key and the format, so only a custom
+    // property asks for them.
+    final custom = useState(true);
     final relations =
         ref.watch(spaceRelationsProvider(spaceId)).valueOrNull ??
         const <ObjectMeta>[];
@@ -1107,6 +1128,7 @@ class _RelationEditor extends HookConsumerWidget {
       checked.value = false;
       objectIdValue.value = null;
       error.value = null;
+      custom.value = relation == null;
       if (relation == null) {
         keyController.value = '';
         kindController.value = _RelationValueKind.text;
@@ -1221,70 +1243,68 @@ class _RelationEditor extends HookConsumerWidget {
           ),
           const SizedBox(height: 10),
         ],
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final keyField = MField(
-              label: 'Property',
-              child: MTextField(
-                controller: keyController,
-                placeholder: 'Description',
-                semanticLabel: 'Property key',
-                enabled: !busy.value,
-              ),
-            );
-            final kindField = MField(
-              label: 'Format',
-              child: MSelect<_RelationValueKind?>(
-                items: const <MSelectItem<_RelationValueKind?>>[
-                  MSelectItem(value: _RelationValueKind.text, label: 'Text'),
-                  MSelectItem(
-                    value: _RelationValueKind.checkbox,
-                    label: 'Checkbox',
-                  ),
-                  MSelectItem(value: _RelationValueKind.date, label: 'Date'),
-                  MSelectItem(value: _RelationValueKind.object, label: 'Page'),
-                  MSelectItem(
-                    value: _RelationValueKind.status,
-                    label: 'Status',
-                  ),
-                  MSelectItem(value: _RelationValueKind.tag, label: 'Tag'),
-                ],
-                controller: kindController,
-                onChanged: (value) =>
-                    kindController.value = value ?? _RelationValueKind.text,
-                semanticLabel: 'Property format',
-                enabled: !busy.value,
-              ),
-            );
-            if (constraints.maxWidth < 520) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        if (custom.value || relations.isEmpty) ...<Widget>[
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final keyField = MField(
+                label: 'Property',
+                child: MTextField(
+                  controller: keyController,
+                  placeholder: 'Description',
+                  semanticLabel: 'Property key',
+                  enabled: !busy.value,
+                ),
+              );
+              final kindField = MField(
+                label: 'Format',
+                child: MSelect<_RelationValueKind?>(
+                  items: const <MSelectItem<_RelationValueKind?>>[
+                    MSelectItem(value: _RelationValueKind.text, label: 'Text'),
+                    MSelectItem(
+                      value: _RelationValueKind.checkbox,
+                      label: 'Checkbox',
+                    ),
+                    MSelectItem(value: _RelationValueKind.date, label: 'Date'),
+                    MSelectItem(
+                      value: _RelationValueKind.object,
+                      label: 'Page',
+                    ),
+                  ],
+                  controller: kindController,
+                  onChanged: (value) =>
+                      kindController.value = value ?? _RelationValueKind.text,
+                  semanticLabel: 'Property format',
+                  enabled: !busy.value,
+                ),
+              );
+              if (constraints.maxWidth < 520) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    keyField,
+                    const SizedBox(height: 10),
+                    kindField,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  keyField,
-                  const SizedBox(height: 10),
-                  kindField,
+                  Expanded(flex: 3, child: keyField),
+                  const SizedBox(width: 10),
+                  Expanded(flex: 2, child: kindField),
                 ],
               );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Expanded(flex: 3, child: keyField),
-                const SizedBox(width: 10),
-                Expanded(flex: 2, child: kindField),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 10),
+            },
+          ),
+          const SizedBox(height: 10),
+        ],
         MField(label: 'Value', child: valueField()),
         if (optionBacked) ...<Widget>[
           const SizedBox(height: 10),
           const MAlert(
             variant: MAlertVariant.neutral,
-            message:
-                'Status and tag properties can be viewed here after their '
-                'options sync, but editing those options is not available yet.',
+            message: 'Status and tag values cannot be set here yet.',
           ),
         ],
         if (error.value != null) ...<Widget>[
