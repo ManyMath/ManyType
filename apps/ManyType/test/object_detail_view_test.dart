@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:anytype/anytype.dart';
 import 'package:manytype_protocol/models.dart'
-    show Block_Content_Text_Style, RelationFormat;
+    show Block_Content_Text_Style, Block_Position, RelationFormat;
 import 'package:manyui/manyui.dart';
 
 import 'package:manytype/src/home/object_detail.dart';
@@ -61,7 +61,12 @@ void main() {
           saves.add('$objectId/$blockId=$value');
         }),
         objectsControllerProvider.overrideWith(
-          (ref) => _GatedObjectsController(ref, insertGate.future, inserts),
+          (ref) => _GatedObjectsController(
+            ref,
+            insertGate.future,
+            inserts,
+            blocksById: blocksById,
+          ),
         ),
       ],
     );
@@ -411,7 +416,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
-    expect(inserts, <String>['numbered:Passports']);
+    expect(inserts.where((i) => !i.startsWith('at:')), <String>[
+      'numbered:Passports',
+    ]);
 
     await tester.tap(find.text('Add block'));
     await tester.pumpAndSettle();
@@ -423,7 +430,10 @@ void main() {
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
 
-    expect(inserts, <String>['numbered:Passports', 'numbered:Chargers']);
+    expect(inserts.where((i) => !i.startsWith('at:')), <String>[
+      'numbered:Passports',
+      'numbered:Chargers',
+    ]);
     expect(tester.takeException(), isNull);
   });
 
@@ -475,6 +485,327 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  ReplayedBlockView para(
+    String id,
+    String text, {
+    Block_Content_Text_Style style = Block_Content_Text_Style.Paragraph,
+    String? parentId,
+    int depth = 0,
+  }) => ReplayedBlockView(
+    id: id,
+    style: style,
+    text: text,
+    parentId: parentId,
+    depth: depth,
+  );
+
+  Finder fieldLabelled(String label) => find.descendant(
+    of: find.byWidgetPredicate(
+      (widget) => widget is MTextField && widget.semanticLabel == label,
+    ),
+    matching: find.byType(EditableText),
+  );
+
+  Finder iconButton(String label) => find.byWidgetPredicate(
+    (widget) => widget is MIconButton && widget.label == label,
+  );
+
+  EditableText editable(WidgetTester tester, String text) => tester
+      .widgetList<EditableText>(find.byType(EditableText))
+      .firstWhere((field) => field.controller.text == text);
+
+  testWidgets('a toggle shows and hides the blocks inside it', (tester) async {
+    insertGate = Completer<void>()..complete();
+    blocksById['a'] = <ReplayedBlockView>[
+      title('Page A'),
+      para('t', 'Seeds', style: Block_Content_Text_Style.Toggle),
+      para('c', 'Beans', parentId: 't', depth: 1),
+      para('e', 'Empty', style: Block_Content_Text_Style.Toggle),
+      para('after', 'After'),
+    ];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    expect(find.text('Beans'), findsNothing);
+    await tester.tap(iconButton('Expand "Seeds"'));
+    await tester.pumpAndSettle();
+    expect(find.text('Beans'), findsOneWidget);
+    // Nested under the toggle's text, past its button.
+    expect(
+      tester.getTopLeft(find.text('Beans')).dx,
+      closeTo(tester.getTopLeft(find.text('Seeds')).dx, 4),
+    );
+    await tester.tap(iconButton('Collapse "Seeds"'));
+    await tester.pumpAndSettle();
+    expect(find.text('Beans'), findsNothing);
+
+    // An open toggle with nothing inside offers to add a block there.
+    await tester.tap(iconButton('Expand "Empty"'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add a block inside'));
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['text:', 'at:Inner:e']);
+    expect(FocusManager.instance.primaryFocus, editable(tester, '').focusNode);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Enter starts a block below of a sensible kind', (tester) async {
+    insertGate = Completer<void>()..complete();
+    blocksById['a'] = <ReplayedBlockView>[
+      title('Page A'),
+      para('p', 'Hello world'),
+      para('n', 'Prune', style: Block_Content_Text_Style.Numbered),
+      para('x', '', style: Block_Content_Text_Style.Marked),
+    ];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    // Enter in the middle of a paragraph splits it at the caret.
+    await tester.tap(fieldLabelled('Text').first);
+    await tester.pump();
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'Hello world',
+        selection: TextSelection.collapsed(offset: 5),
+      ),
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(saves, <String>['a/p=Hello']);
+    expect(inserts, <String>['text: world', 'at:Bottom:p']);
+    final created = editable(tester, ' world');
+    expect(FocusManager.instance.primaryFocus, created.focusNode);
+    expect(
+      created.controller.selection,
+      const TextSelection.collapsed(offset: 0),
+    );
+
+    // A list item continues the list.
+    inserts.clear();
+    await tester.tap(fieldLabelled('List item 1'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['numbered:', 'at:Bottom:n']);
+
+    // Enter on an empty list item ends the list instead, and the caret
+    // stays in it.
+    inserts.clear();
+    await tester.tap(fieldLabelled('List item'));
+    await tester.pump();
+    final item = FocusManager.instance.primaryFocus;
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['style:x=Paragraph']);
+    expect(fieldLabelled('List item'), findsNothing);
+    expect(FocusManager.instance.primaryFocus, item);
+
+    // Shift+Enter is a line break, not a new block.
+    inserts.clear();
+    await tester.tap(fieldLabelled('Text').first);
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(inserts, isEmpty);
+
+    // Enter in the title starts a block at the top of the page.
+    await tester.tap(fieldLabelled('Page title'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['text:', 'at:Top:p']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a block from Enter takes typing before its write finishes', (
+    tester,
+  ) async {
+    // Made inside the test zone, so completing it resolves under fake async.
+    insertGate = Completer<void>();
+    blocksById['a'] = <ReplayedBlockView>[title('Page A'), para('p', 'One')];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    await tester.tap(fieldLabelled('Text'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    // The write is still waiting on the gate, and the block is there.
+    expect(inserts, isEmpty);
+    expect(fieldLabelled('Text'), findsNWidgets(2));
+    final created = tester.widgetList<EditableText>(fieldLabelled('Text')).last;
+    expect(FocusManager.instance.primaryFocus, created.focusNode);
+    tester.testTextInput.enterText('Two');
+    await tester.pump();
+
+    insertGate.complete();
+    await tester.pumpAndSettle();
+    expect(inserts.first, 'text:');
+    // The replayed block is the same field, still focused, still typed in.
+    expect(fieldLabelled('Text'), findsNWidgets(2));
+    expect(FocusManager.instance.primaryFocus, created.focusNode);
+    expect(editable(tester, 'Two').focusNode, created.focusNode);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('withPendingBlocks places a block where its write will', () {
+    final blocks = <ReplayedBlockView>[
+      para('a', 'A'),
+      para('t', 'T', style: Block_Content_Text_Style.Toggle),
+      para('c', 'C', parentId: 't', depth: 1),
+      para('z', 'Z'),
+    ];
+    PendingBlock at(String id, String target, Block_Position position) =>
+        PendingBlock(
+          id: id,
+          kind: NewBlockKind.text,
+          text: '',
+          targetId: target,
+          position: position,
+        );
+    List<String> ids(List<PendingBlock> pending) => <String>[
+      for (final b in withPendingBlocks(blocks, pending)) b.id,
+    ];
+
+    expect(ids([at('n', 't', Block_Position.Bottom)]), [
+      'a',
+      't',
+      'c',
+      'n',
+      'z',
+    ]);
+    expect(ids([at('n', 't', Block_Position.Top)]), ['a', 'n', 't', 'c', 'z']);
+    expect(ids([at('n', 't', Block_Position.InnerFirst)]), [
+      'a',
+      't',
+      'n',
+      'c',
+      'z',
+    ]);
+    expect(ids([at('n', 'header', Block_Position.Inner)]), [
+      'a',
+      't',
+      'c',
+      'z',
+      'n',
+    ]);
+    final inside = withPendingBlocks(blocks, [
+      at('n', 't', Block_Position.Inner),
+    ]);
+    expect(inside[3].id, 'n');
+    expect(inside[3].parentId, 't');
+    expect(inside[3].depth, 1);
+  });
+
+  testWidgets('Enter in an open toggle starts the first block inside it', (
+    tester,
+  ) async {
+    insertGate = Completer<void>()..complete();
+    blocksById['a'] = <ReplayedBlockView>[
+      title('Page A'),
+      para('t', 'Seeds', style: Block_Content_Text_Style.Toggle),
+    ];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    await tester.tap(fieldLabelled('Toggle'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['toggle:', 'at:Bottom:t']);
+
+    inserts.clear();
+    await tester.tap(iconButton('Expand "Seeds"'));
+    await tester.pumpAndSettle();
+    await tester.tap(fieldLabelled('Toggle').first);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['text:', 'at:InnerFirst:t']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('blocks move with their buttons and with Ctrl+Shift+arrows', (
+    tester,
+  ) async {
+    blocksById['a'] = <ReplayedBlockView>[
+      title('Page A'),
+      para('one', 'One'),
+      para('two', 'Two'),
+      para('three', 'Three'),
+    ];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    MIconButton button(String label, int index) =>
+        tester.widget<MIconButton>(iconButton(label).at(index));
+    // The first block cannot move up and the last cannot move down.
+    expect(button('Move block up', 0).onPressed, isNull);
+    expect(button('Move block down', 2).onPressed, isNull);
+
+    await tester.tap(iconButton('Move block down').first);
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['moved:one:Bottom:two']);
+    expect(
+      tester.getTopLeft(find.text('Two')).dy,
+      lessThan(tester.getTopLeft(find.text('One')).dy),
+    );
+
+    // The caret stays in the moved block.
+    inserts.clear();
+    await tester.tap(find.text('Three'));
+    await tester.pump();
+    final three = editable(tester, 'Three').focusNode;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['moved:three:Top:one']);
+    expect(FocusManager.instance.primaryFocus, three);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('hiddenBlockIds hides everything inside a collapsed toggle', () {
+    final blocks = <ReplayedBlockView>[
+      para('t', 'T', style: Block_Content_Text_Style.Toggle),
+      para('a', 'A', parentId: 't', depth: 1),
+      para(
+        'u',
+        'U',
+        style: Block_Content_Text_Style.Toggle,
+        parentId: 't',
+        depth: 1,
+      ),
+      para('b', 'B', parentId: 'u', depth: 2),
+      para('c', 'C'),
+    ];
+    expect(hiddenBlockIds(blocks, const <String>{}), {'a', 'u', 'b'});
+    expect(hiddenBlockIds(blocks, const <String>{'t'}), {'b'});
+    expect(hiddenBlockIds(blocks, const <String>{'t', 'u'}), isEmpty);
+  });
+
+  test('numberedListPositions counts per parent', () {
+    const n = Block_Content_Text_Style.Numbered;
+    final blocks = <ReplayedBlockView>[
+      para('1', '', style: n),
+      para('1a', '', style: n, parentId: '1', depth: 1),
+      para('1b', '', style: n, parentId: '1', depth: 1),
+      para('2', '', style: n),
+    ];
+    expect(numberedListPositions(blocks), <int?>[1, 1, 2, 2]);
+  });
+
   testWidgets('a block insert that finishes after the page closes is ignored', (
     tester,
   ) async {
@@ -510,20 +841,127 @@ void main() {
 }
 
 class _GatedObjectsController extends ObjectsController {
-  _GatedObjectsController(super.ref, this._gate, this._inserts);
+  _GatedObjectsController(
+    this._container,
+    this._gate,
+    this._inserts, {
+    this.blocksById,
+  }) : super(_container);
 
+  final Ref _container;
   final Future<void> _gate;
   final List<String> _inserts;
+
+  /// When set, inserts and moves also change these blocks, as the real
+  /// replay would, and the block view refreshes.
+  final Map<String, List<ReplayedBlockView>>? blocksById;
+  var _nextId = 0;
 
   @override
   Future<InsertBlockResult?> insertBlock(
     String objectId, {
     required String text,
     NewBlockKind kind = NewBlockKind.text,
+    String targetId = 'header',
+    Block_Position position = Block_Position.Inner,
+    String? blockId,
   }) async {
     await _gate;
     _inserts.add('${kind.name}:$text');
-    return null;
+    _inserts.add('at:${position.name}:$targetId');
+    final blocks = blocksById?[objectId];
+    if (blocks == null) return null;
+    final id = blockId ?? 'new-${++_nextId}';
+    final target = blocks.indexWhere((b) => b.id == targetId);
+    final style = switch (kind) {
+      NewBlockKind.numbered => Block_Content_Text_Style.Numbered,
+      NewBlockKind.bulleted => Block_Content_Text_Style.Marked,
+      NewBlockKind.checkbox => Block_Content_Text_Style.Checkbox,
+      NewBlockKind.toggle => Block_Content_Text_Style.Toggle,
+      NewBlockKind.code => Block_Content_Text_Style.Code,
+      _ => Block_Content_Text_Style.Paragraph,
+    };
+    ReplayedBlockView make(String? parentId, int depth) => ReplayedBlockView(
+      id: id,
+      style: style,
+      text: text,
+      parentId: parentId,
+      depth: depth,
+      isDivider: kind == NewBlockKind.divider,
+      checked: kind == NewBlockKind.checkbox ? false : null,
+    );
+    if (target < 0) {
+      blocks.add(make(null, 0));
+    } else {
+      final t = blocks[target];
+      var end = target + 1;
+      while (end < blocks.length && blocks[end].depth > t.depth) {
+        end++;
+      }
+      switch (position) {
+        case Block_Position.Top:
+          blocks.insert(target, make(t.parentId, t.depth));
+        case Block_Position.InnerFirst:
+          blocks.insert(target + 1, make(t.id, t.depth + 1));
+        case Block_Position.Inner:
+          blocks.insert(end, make(t.id, t.depth + 1));
+        default:
+          blocks.insert(end, make(t.parentId, t.depth));
+      }
+    }
+    _container.invalidate(objectBlocksProvider(objectId));
+    return InsertBlockResult(objectId: objectId, blockId: id, changeId: 'c');
+  }
+
+  @override
+  Future<MoveBlockResult?> moveBlock(
+    String objectId, {
+    required String blockId,
+    required String targetId,
+    required Block_Position position,
+  }) async {
+    _inserts.add('moved:$blockId:${position.name}:$targetId');
+    final blocks = blocksById?[objectId];
+    if (blocks == null) return null;
+    final moving = blocks.firstWhere((b) => b.id == blockId);
+    blocks.remove(moving);
+    final target = blocks.indexWhere((b) => b.id == targetId);
+    blocks.insert(position == Block_Position.Top ? target : target + 1, moving);
+    _container.invalidate(objectBlocksProvider(objectId));
+    return MoveBlockResult(objectId: objectId, blockId: blockId, changeId: 'c');
+  }
+
+  @override
+  Future<EditOfflineResult?> editBlock(
+    String objectId, {
+    required String blockId,
+    String? setText,
+    bool? setChecked,
+    Block_Content_Text_Style? setStyle,
+  }) async {
+    if (setStyle != null) {
+      _inserts.add('style:$blockId=${setStyle.name}');
+      final blocks = blocksById?[objectId];
+      final at = blocks?.indexWhere((b) => b.id == blockId) ?? -1;
+      if (at >= 0) {
+        final old = blocks![at];
+        blocks[at] = ReplayedBlockView(
+          id: old.id,
+          style: setStyle,
+          text: old.text,
+          parentId: old.parentId,
+          depth: old.depth,
+        );
+        _container.invalidate(objectBlocksProvider(objectId));
+      }
+      return null;
+    }
+    return super.editBlock(
+      objectId,
+      blockId: blockId,
+      setText: setText,
+      setChecked: setChecked,
+    );
   }
 
   @override

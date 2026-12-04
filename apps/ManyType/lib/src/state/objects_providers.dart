@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:anytype/anytype.dart';
-import 'package:manytype_protocol/models.dart' show Block_Content_Text_Style;
+import 'package:manytype_protocol/models.dart'
+    show Block_Content_Text_Style, Block_Position;
 
 import 'accounts_providers.dart';
 import 'session_provider.dart';
@@ -318,6 +319,8 @@ extension NewBlockKindLabel on NewBlockKind {
     NewBlockKind.callout => 'Callout',
     NewBlockKind.heading => 'Heading',
     NewBlockKind.bulleted => 'Bulleted list',
+    NewBlockKind.code => 'Code',
+    NewBlockKind.divider => 'Divider',
   };
 }
 
@@ -580,13 +583,17 @@ class ObjectsController {
     },
   );
 
-  /// Appends a new typed block to [objectId] via `insertBlockOffline` and
-  /// refreshes both the structured and text-report detail views. Returns
-  /// null when no session is open.
+  /// Adds a new typed block to [objectId] via `insertBlockOffline` and
+  /// refreshes both the structured and text-report detail views. By default
+  /// the block goes at the end; [targetId] and [position] place it before,
+  /// after or inside another block. Returns null when no session is open.
   Future<InsertBlockResult?> insertBlock(
     String objectId, {
     required String text,
     NewBlockKind kind = NewBlockKind.text,
+    String targetId = 'header',
+    Block_Position position = Block_Position.Inner,
+    String? blockId,
   }) => _runMutation(() async {
     final session = await _ref.read(sessionProvider.future);
     if (session == null) {
@@ -599,6 +606,10 @@ class ObjectsController {
       session.config,
       text: text,
       kind: kind,
+      targetId: targetId,
+      position: position,
+      blockId: blockId,
+      identityOverride: session.identity,
     );
     _ref.invalidate(objectBlocksProvider(objectId));
     _ref.invalidate(objectDetailProvider(objectId));
@@ -621,6 +632,34 @@ class ObjectsController {
       session.db,
       session.config,
       blockId: blockId,
+      identityOverride: session.identity,
+    );
+    _ref.invalidate(objectBlocksProvider(objectId));
+    _ref.invalidate(objectDetailProvider(objectId));
+    return result;
+  });
+
+  /// Moves one block of [objectId] before or after [targetId] (with
+  /// `Block_Position.Top` or `Bottom`) via `moveBlockOffline` and refreshes
+  /// the block views. Returns null when no session is open.
+  Future<MoveBlockResult?> moveBlock(
+    String objectId, {
+    required String blockId,
+    required String targetId,
+    required Block_Position position,
+  }) => _runMutation(() async {
+    final session = await _ref.read(sessionProvider.future);
+    if (session == null) {
+      return null;
+    }
+    await _markLocalChangesPending();
+    final result = await moveBlockOffline(
+      objectId,
+      session.db,
+      session.config,
+      blockId: blockId,
+      targetId: targetId,
+      position: position,
       identityOverride: session.identity,
     );
     _ref.invalidate(objectBlocksProvider(objectId));

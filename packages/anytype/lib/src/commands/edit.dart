@@ -735,11 +735,12 @@ Future<EditOfflineResult> editOffline(
   );
 }
 
-/// Text-block kinds [insertBlockOffline] can produce, mirroring
-/// `createCommand`'s existing checkbox/numberedList/toggle/quote/callout
-/// flags for new standalone objects but scoped to a block appended to an
+/// Block kinds [insertBlockOffline] can produce, mirroring
+/// `createCommand`'s `checkbox`/`numberedList`/`toggle`/`quote`/`callout`
+/// flags for new standalone objects but scoped to a block added to an
 /// *existing* object. [heading] is a level-2 header (the title is the
-/// page's top level) and [bulleted] a bulleted list item.
+/// page's top level), [bulleted] a bulleted list item, [code] a text block
+/// in the Code style and [divider] a line divider (a `div` block, no text).
 enum NewBlockKind {
   text,
   checkbox,
@@ -749,6 +750,8 @@ enum NewBlockKind {
   callout,
   heading,
   bulleted,
+  code,
+  divider,
 }
 
 /// Result of [insertBlockOffline].
@@ -764,74 +767,190 @@ class InsertBlockResult {
   final String changeId;
 }
 
-/// Offline phase-2 follow-on to [editOffline]: appends one new typed block
-/// (text/checkbox/numbered/toggle/quote/callout, via `manytype_core`'s
-/// existing block-factory functions) to [objectId] via a signed
-/// `BlockCreate` change targeting `'header'` with `Block_Position.Inner` --
-/// the same target/position `editCommand`'s own `checkbox` flag already
-/// uses to append a checkbox block, generalized to every block kind
-/// `createCommand` supports for new objects. Offline like [editOffline]:
-/// no `SyncService.sync()` calls, since those require a live coordinator
+/// A new random block id for [kind], with the prefix ManyType uses for it.
+String newBlockId(NewBlockKind kind) {
+  final prefix = switch (kind) {
+    NewBlockKind.checkbox => 'cb-',
+    NewBlockKind.numbered => 'num-',
+    NewBlockKind.toggle => 'tog-',
+    NewBlockKind.quote => 'qt-',
+    NewBlockKind.callout => 'co-',
+    NewBlockKind.text => 'txt-',
+    NewBlockKind.heading => 'h-',
+    NewBlockKind.bulleted => 'li-',
+    NewBlockKind.code => 'code-',
+    NewBlockKind.divider => 'div-',
+  };
+  return '$prefix${Random.secure().nextInt(0xFFFFFF).toRadixString(16)}';
+}
+
+/// Everything a signed offline write to one object needs: its stored
+/// changes, current heads, identity, tree key and write metadata.
+class _ObjectWrite {
+  _ObjectWrite._({
+    required this.objectId,
+    required this.db,
+    required this.changes,
+    required this.heads,
+    required this.identity,
+    required this.treeKey,
+    required this.metadata,
+  });
+
+  final String objectId;
+  final ManytypeDatabase db;
+  final List<Change> changes;
+  final List<String> heads;
+  final Identity identity;
+  final Uint8List treeKey;
+  final TreeWriteMetadata metadata;
+
+  static Future<_ObjectWrite> open(
+    String objectId,
+    ManytypeDatabase db,
+    CliConfig config, {
+    Identity? identityOverride,
+  }) async {
+    final changes = await db.getChangesForObject(objectId);
+    if (changes.isEmpty) {
+      throw StateError('Object not found locally: run `manytype sync` first');
+    }
+    final heads = await db.getObjectHeads(objectId);
+    if (heads.isEmpty) {
+      throw StateError('No heads found for object $objectId');
+    }
+    String? snapshotBaseId;
+    for (final c in changes) {
+      final parents = jsonDecode(c.parentHeads) as List;
+      if (parents.isEmpty) {
+        snapshotBaseId = c.id;
+        break;
+      }
+    }
+    if (snapshotBaseId == null) {
+      throw StateError('Could not find root change for object $objectId');
+    }
+
+    final identity =
+        identityOverride ?? await Identity.fromMnemonic(config.mnemonic);
+    final spaceId = identity.spaceId;
+    final allObjects = await db.getObjectsBySpace(spaceId);
+    final fallbackAclHeadId = await findAclRootId(db, allObjects, spaceId);
+    final accountPrivRaw = Uint8List(64)
+      ..setRange(0, 32, identity.accountSeed)
+      ..setRange(32, 64, identity.accountKeyPair.publicKey);
+    final spaceKey = await deriveSpaceKey(accountPrivRaw);
+    final treeKey = await deriveTreeKey(spaceKey, objectId);
+    return _ObjectWrite._(
+      objectId: objectId,
+      db: db,
+      changes: changes,
+      heads: heads,
+      identity: identity,
+      treeKey: treeKey,
+      metadata: resolveTreeWriteMetadata(
+        changes,
+        heads,
+        fallbackAclHeadId: fallbackAclHeadId,
+        fallbackSnapshotBaseId: snapshotBaseId,
+      ),
+    );
+  }
+
+  /// The object's current blocks, by id.
+  Future<Map<String, Block>> blocks() async {
+    final replayed = await replayObjectState(
+      rawTreeChanges: changes
+          .map((row) => Uint8List.fromList(row.rawBytes))
+          .toList(growable: false),
+      treeKey: treeKey,
+    );
+    return {for (final block in replayed.snapshot.blocks) block.id: block};
+  }
+
+  /// Signs [contents] as one change on top of the current heads and stores
+  /// it. Returns the new change id.
+  Future<String> write(List<changes_proto.Change_Content> contents) async {
+    final treeChange = await buildTreeChange(
+      currentHeads: heads,
+      aclHeadId: metadata.aclHeadId,
+      snapshotBaseId: metadata.snapshotBaseId,
+      changesData: await aesGcmEncrypt(treeKey, marshalChangeContent(contents)),
+      identityPrivateKey: identity.accountSeed,
+      readKeyId: metadata.readKeyId,
+    );
+    await db.insertChange(
+      treeChange.id,
+      objectId,
+      treeChange.rawChange,
+      jsonEncode(heads),
+    );
+    return treeChange.id;
+  }
+}
+
+/// Block ids a page keeps as scaffolding; they cannot be moved, removed or
+/// used as a place to insert next to.
+const _scaffoldBlockIds = <String>{'title', 'header', 'featuredRelations'};
+
+/// Offline phase-2 follow-on to [editOffline]: adds one new typed block
+/// (via `manytype_core`'s block-factory functions) to [objectId] with a
+/// signed `BlockCreate` change. Offline like [editOffline]: no
+/// `SyncService.sync()` calls, since those require a live coordinator
 /// connection.
+///
+/// By default the block is appended inside `'header'` (`Block_Position.Inner`),
+/// where `createCommand` puts a new page's content. Pass [targetId] and
+/// [position] to place it elsewhere: `Top` or `Bottom` puts it before or
+/// after the block [targetId], and `Inner` or `InnerFirst` makes it the last
+/// or first child of [targetId] (for example inside a toggle).
+///
+/// [blockId] defaults to a fresh [newBlockId]. A caller can pass its own,
+/// made with [newBlockId], to show the block before the write finishes.
 Future<InsertBlockResult> insertBlockOffline(
   String objectId,
   ManytypeDatabase db,
   CliConfig config, {
   required String text,
   NewBlockKind kind = NewBlockKind.text,
+  String targetId = 'header',
+  Block_Position position = Block_Position.Inner,
+  String? blockId,
   Identity? identityOverride,
 }) async {
-  final changes = await db.getChangesForObject(objectId);
-  if (changes.isEmpty) {
-    throw StateError('Object not found locally: run `manytype sync` first');
+  if (!const {
+    Block_Position.Top,
+    Block_Position.Bottom,
+    Block_Position.Inner,
+    Block_Position.InnerFirst,
+  }.contains(position)) {
+    throw ArgumentError.value(position, 'position', 'is not supported');
   }
-
-  final currentHeads = await db.getObjectHeads(objectId);
-  if (currentHeads.isEmpty) {
-    throw StateError('No heads found for object $objectId');
+  final placingNextTo =
+      position == Block_Position.Top || position == Block_Position.Bottom;
+  if (placingNextTo && _scaffoldBlockIds.contains(targetId)) {
+    throw ArgumentError.value(targetId, 'targetId', 'is page scaffolding');
   }
-
-  String? snapshotBaseId;
-  for (final c in changes) {
-    final parents = jsonDecode(c.parentHeads) as List;
-    if (parents.isEmpty) {
-      snapshotBaseId = c.id;
-      break;
+  final write = await _ObjectWrite.open(
+    objectId,
+    db,
+    config,
+    identityOverride: identityOverride,
+  );
+  if (targetId != 'header' || blockId != null) {
+    final blocks = await write.blocks();
+    if (targetId != 'header' && !blocks.containsKey(targetId)) {
+      throw ArgumentError.value(targetId, 'targetId', 'is not in this object');
+    }
+    if (blocks.containsKey(blockId)) {
+      throw ArgumentError.value(
+        blockId,
+        'blockId',
+        'is already in this object',
+      );
     }
   }
-  if (snapshotBaseId == null) {
-    throw StateError('Could not find root change for object $objectId');
-  }
-
-  final identity =
-      identityOverride ?? await Identity.fromMnemonic(config.mnemonic);
-  final spaceId = identity.spaceId;
-  final allObjects = await db.getObjectsBySpace(spaceId);
-  final fallbackAclHeadId = await findAclRootId(db, allObjects, spaceId);
-
-  final accountPrivRaw = Uint8List(64)
-    ..setRange(0, 32, identity.accountSeed)
-    ..setRange(32, 64, identity.accountKeyPair.publicKey);
-  final spaceKey = await deriveSpaceKey(accountPrivRaw);
-  final treeKey = await deriveTreeKey(spaceKey, objectId);
-  final treeWriteMetadata = resolveTreeWriteMetadata(
-    changes,
-    currentHeads,
-    fallbackAclHeadId: fallbackAclHeadId,
-    fallbackSnapshotBaseId: snapshotBaseId,
-  );
-
-  final rng = Random.secure();
-  final blockId = switch (kind) {
-    NewBlockKind.checkbox => 'cb-${rng.nextInt(0xFFFFFF).toRadixString(16)}',
-    NewBlockKind.numbered => 'num-${rng.nextInt(0xFFFFFF).toRadixString(16)}',
-    NewBlockKind.toggle => 'tog-${rng.nextInt(0xFFFFFF).toRadixString(16)}',
-    NewBlockKind.quote => 'qt-${rng.nextInt(0xFFFFFF).toRadixString(16)}',
-    NewBlockKind.callout => 'co-${rng.nextInt(0xFFFFFF).toRadixString(16)}',
-    NewBlockKind.text => 'txt-${rng.nextInt(0xFFFFFF).toRadixString(16)}',
-    NewBlockKind.heading => 'h-${rng.nextInt(0xFFFFFF).toRadixString(16)}',
-    NewBlockKind.bulleted => 'li-${rng.nextInt(0xFFFFFF).toRadixString(16)}',
-  };
+  blockId ??= newBlockId(kind);
   final newBlock = switch (kind) {
     NewBlockKind.checkbox => createListBlock(blockId, text, checkbox: true),
     NewBlockKind.numbered => createListBlock(blockId, text, numbered: true),
@@ -841,43 +960,99 @@ Future<InsertBlockResult> insertBlockOffline(
     NewBlockKind.text => createTextBlock(blockId, text),
     NewBlockKind.heading => createHeaderBlock(blockId, text, 2),
     NewBlockKind.bulleted => createListBlock(blockId, text),
+    NewBlockKind.code => Block(
+      id: blockId,
+      text: Block_Content_Text(
+        text: text,
+        style: Block_Content_Text_Style.Code,
+      ),
+    ),
+    NewBlockKind.divider => Block(
+      id: blockId,
+      div: Block_Content_Div(style: Block_Content_Div_Style.Line),
+    ),
   };
 
-  final blockOp = changes_proto.Change_Content(
-    blockCreate: changes_proto.Change_BlockCreate(
-      targetId: 'header',
-      position: Block_Position.Inner,
-      blocks: [newBlock],
+  final changeId = await write.write([
+    changes_proto.Change_Content(
+      blockCreate: changes_proto.Change_BlockCreate(
+        targetId: targetId,
+        position: position,
+        blocks: [newBlock],
+      ),
     ),
-  );
-  final blockChangeData = marshalChangeContent([blockOp]);
-
-  final blockTreeChange = await buildTreeChange(
-    currentHeads: currentHeads,
-    aclHeadId: treeWriteMetadata.aclHeadId,
-    snapshotBaseId: treeWriteMetadata.snapshotBaseId,
-    changesData: await aesGcmEncrypt(treeKey, blockChangeData),
-    identityPrivateKey: identity.accountSeed,
-    readKeyId: treeWriteMetadata.readKeyId,
-  );
-
-  await db.insertChange(
-    blockTreeChange.id,
-    objectId,
-    blockTreeChange.rawChange,
-    jsonEncode(currentHeads),
-  );
-
+  ]);
   return InsertBlockResult(
     objectId: objectId,
     blockId: blockId,
-    changeId: blockTreeChange.id,
+    changeId: changeId,
   );
 }
 
 /// Result of [removeBlockOffline].
 class RemoveBlockResult {
   const RemoveBlockResult({
+    required this.objectId,
+    required this.blockId,
+    required this.changeId,
+    this.removedIds = const <String>[],
+  });
+
+  final String objectId;
+  final String blockId;
+  final String changeId;
+
+  /// Every block the change removed: [blockId] and the blocks nested in it.
+  final List<String> removedIds;
+}
+
+/// Removes one content block, and the blocks nested in it (such as a
+/// toggle's children), from [objectId] with a signed `BlockRemove` change,
+/// offline like [insertBlockOffline]. The title and the structural
+/// `header`/`featuredRelations` blocks cannot be removed.
+Future<RemoveBlockResult> removeBlockOffline(
+  String objectId,
+  ManytypeDatabase db,
+  CliConfig config, {
+  required String blockId,
+  Identity? identityOverride,
+}) async {
+  if (_scaffoldBlockIds.contains(blockId)) {
+    throw ArgumentError.value(blockId, 'blockId', 'cannot be removed');
+  }
+  final write = await _ObjectWrite.open(
+    objectId,
+    db,
+    config,
+    identityOverride: identityOverride,
+  );
+  final blocks = await write.blocks();
+  final ids = <String>[];
+  void collect(String id) {
+    if (ids.contains(id)) return;
+    ids.add(id);
+    for (final child in blocks[id]?.childrenIds ?? const <String>[]) {
+      collect(child);
+    }
+  }
+
+  collect(blockId);
+  final changeId = await write.write([
+    changes_proto.Change_Content(
+      blockRemove: changes_proto.Change_BlockRemove(ids: ids),
+    ),
+  ]);
+  return RemoveBlockResult(
+    objectId: objectId,
+    blockId: blockId,
+    changeId: changeId,
+    removedIds: ids,
+  );
+}
+
+/// Result of [moveBlockOffline].
+class MoveBlockResult {
+  const MoveBlockResult({
     required this.objectId,
     required this.blockId,
     required this.changeId,
@@ -888,86 +1063,72 @@ class RemoveBlockResult {
   final String changeId;
 }
 
-/// Removes one content block from [objectId] with a signed `BlockRemove`
-/// change, offline like [insertBlockOffline]. The title and the structural
-/// `header`/`featuredRelations` blocks cannot be removed.
-Future<RemoveBlockResult> removeBlockOffline(
+/// Moves one content block (with the blocks nested in it) next to or into
+/// [targetId] with a signed `BlockMove` change, offline like
+/// [insertBlockOffline]. [position] is `Top` or `Bottom` to put it before or
+/// after [targetId], or `Inner`/`InnerFirst` to make it the last or first
+/// child of [targetId]. Scaffolding blocks cannot be moved, and a block
+/// cannot be moved into itself or a block nested in it.
+Future<MoveBlockResult> moveBlockOffline(
   String objectId,
   ManytypeDatabase db,
   CliConfig config, {
   required String blockId,
+  required String targetId,
+  required Block_Position position,
   Identity? identityOverride,
 }) async {
-  if (blockId == 'title' ||
-      blockId == 'header' ||
-      blockId == 'featuredRelations') {
-    throw ArgumentError.value(blockId, 'blockId', 'cannot be removed');
+  if (_scaffoldBlockIds.contains(blockId)) {
+    throw ArgumentError.value(blockId, 'blockId', 'cannot be moved');
   }
-  final changes = await db.getChangesForObject(objectId);
-  if (changes.isEmpty) {
-    throw StateError('Object not found locally: run `manytype sync` first');
+  if (!const {
+    Block_Position.Top,
+    Block_Position.Bottom,
+    Block_Position.Inner,
+    Block_Position.InnerFirst,
+  }.contains(position)) {
+    throw ArgumentError.value(position, 'position', 'is not supported');
   }
-
-  final currentHeads = await db.getObjectHeads(objectId);
-  if (currentHeads.isEmpty) {
-    throw StateError('No heads found for object $objectId');
+  if ((position == Block_Position.Top || position == Block_Position.Bottom) &&
+      _scaffoldBlockIds.contains(targetId)) {
+    throw ArgumentError.value(targetId, 'targetId', 'is page scaffolding');
   }
-
-  String? snapshotBaseId;
-  for (final c in changes) {
-    final parents = jsonDecode(c.parentHeads) as List;
-    if (parents.isEmpty) {
-      snapshotBaseId = c.id;
-      break;
-    }
-  }
-  if (snapshotBaseId == null) {
-    throw StateError('Could not find root change for object $objectId');
-  }
-
-  final identity =
-      identityOverride ?? await Identity.fromMnemonic(config.mnemonic);
-  final spaceId = identity.spaceId;
-  final allObjects = await db.getObjectsBySpace(spaceId);
-  final fallbackAclHeadId = await findAclRootId(db, allObjects, spaceId);
-
-  final accountPrivRaw = Uint8List(64)
-    ..setRange(0, 32, identity.accountSeed)
-    ..setRange(32, 64, identity.accountKeyPair.publicKey);
-  final spaceKey = await deriveSpaceKey(accountPrivRaw);
-  final treeKey = await deriveTreeKey(spaceKey, objectId);
-  final treeWriteMetadata = resolveTreeWriteMetadata(
-    changes,
-    currentHeads,
-    fallbackAclHeadId: fallbackAclHeadId,
-    fallbackSnapshotBaseId: snapshotBaseId,
+  final write = await _ObjectWrite.open(
+    objectId,
+    db,
+    config,
+    identityOverride: identityOverride,
   );
+  final blocks = await write.blocks();
+  if (!blocks.containsKey(blockId)) {
+    throw ArgumentError.value(blockId, 'blockId', 'is not in this object');
+  }
+  if (!blocks.containsKey(targetId)) {
+    throw ArgumentError.value(targetId, 'targetId', 'is not in this object');
+  }
+  bool contains(String ancestor, String id) {
+    if (ancestor == id) return true;
+    return (blocks[ancestor]?.childrenIds ?? const <String>[]).any(
+      (child) => contains(child, id),
+    );
+  }
 
-  final removeData = marshalChangeContent([
+  if (contains(blockId, targetId)) {
+    throw ArgumentError.value(targetId, 'targetId', 'is inside the block');
+  }
+  final changeId = await write.write([
     changes_proto.Change_Content(
-      blockRemove: changes_proto.Change_BlockRemove(ids: [blockId]),
+      blockMove: changes_proto.Change_BlockMove(
+        targetId: targetId,
+        position: position,
+        ids: [blockId],
+      ),
     ),
   ]);
-  final removeTreeChange = await buildTreeChange(
-    currentHeads: currentHeads,
-    aclHeadId: treeWriteMetadata.aclHeadId,
-    snapshotBaseId: treeWriteMetadata.snapshotBaseId,
-    changesData: await aesGcmEncrypt(treeKey, removeData),
-    identityPrivateKey: identity.accountSeed,
-    readKeyId: treeWriteMetadata.readKeyId,
-  );
-
-  await db.insertChange(
-    removeTreeChange.id,
-    objectId,
-    removeTreeChange.rawChange,
-    jsonEncode(currentHeads),
-  );
-
-  return RemoveBlockResult(
+  return MoveBlockResult(
     objectId: objectId,
     blockId: blockId,
-    changeId: removeTreeChange.id,
+    changeId: changeId,
   );
 }
 

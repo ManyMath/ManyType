@@ -73,6 +73,9 @@ class ReplayedBlockView {
     required this.style,
     required this.text,
     this.checked,
+    this.parentId,
+    this.depth = 0,
+    this.isDivider = false,
   });
 
   final String id;
@@ -81,6 +84,16 @@ class ReplayedBlockView {
 
   /// Only meaningful when [style] is [Block_Content_Text_Style.Checkbox].
   final bool? checked;
+
+  /// The content block this one is nested in, such as a toggle, or null for
+  /// a block at the top level of the page.
+  final String? parentId;
+
+  /// How many content blocks this one is nested in; 0 at the top level.
+  final int depth;
+
+  /// A divider block. It has no text; [style] is Paragraph and [text] empty.
+  final bool isDivider;
 }
 
 /// Structured replay of one object: the object's kind plus its ordered,
@@ -134,24 +147,86 @@ Future<ReplayedObjectBlocks?> replayObjectBlocks(
     treeKey: treeKey,
   );
 
-  final blocks = <ReplayedBlockView>[
-    for (final block in replayed.snapshot.blocks)
-      if (!structuralBlockIds.contains(block.id) && block.hasText())
-        ReplayedBlockView(
+  final blocks = orderedContentBlocks(replayed.snapshot.blocks, objectId);
+  return ReplayedObjectBlocks(
+    objectId: objectId,
+    smartBlockType: replayed.smartBlockType,
+    blocks: blocks,
+  );
+}
+
+/// The user-visible text and divider blocks of a replayed object, in
+/// document order.
+///
+/// Walks the block tree from the root (the block whose id is [rootId], or
+/// else the smartblock block) through `childrenIds`, so moves and inserts
+/// before or after a block show where they were made. Content may sit under
+/// the `header` layout (as ManyType writes it) or directly under the root
+/// (as the official client does); layout blocks are walked through and are
+/// not counted as nesting. Text blocks no walk reaches are kept at the end,
+/// so a page with an unexpected tree still shows all of its text.
+List<ReplayedBlockView> orderedContentBlocks(
+  Iterable<Block> snapshotBlocks,
+  String rootId,
+) {
+  final byId = <String, Block>{
+    for (final block in snapshotBlocks) block.id: block,
+  };
+  final root =
+      byId[rootId] ??
+      snapshotBlocks.where((block) => block.hasSmartblock()).firstOrNull;
+  final result = <ReplayedBlockView>[];
+  final seen = <String>{};
+
+  bool isContent(Block block) =>
+      !structuralBlockIds.contains(block.id) &&
+      (block.hasText() || block.hasDiv());
+
+  ReplayedBlockView view(Block block, String? parentId, int depth) =>
+      block.hasText()
+      ? ReplayedBlockView(
           id: block.id,
           style: block.text.style,
           text: block.text.text,
           checked: block.text.style == Block_Content_Text_Style.Checkbox
               ? block.text.checked
               : null,
-        ),
-  ];
+          parentId: parentId,
+          depth: depth,
+        )
+      : ReplayedBlockView(
+          id: block.id,
+          style: Block_Content_Text_Style.Paragraph,
+          text: '',
+          parentId: parentId,
+          depth: depth,
+          isDivider: true,
+        );
 
-  return ReplayedObjectBlocks(
-    objectId: objectId,
-    smartBlockType: replayed.smartBlockType,
-    blocks: blocks,
-  );
+  void walk(Block block, String? parentId, int depth) {
+    for (final childId in block.childrenIds) {
+      final child = byId[childId];
+      if (child == null || !seen.add(childId)) continue;
+      if (isContent(child)) {
+        result.add(view(child, parentId, depth));
+        walk(child, child.id, depth + 1);
+      } else {
+        walk(child, parentId, depth);
+      }
+    }
+  }
+
+  if (root != null) {
+    seen.add(root.id);
+    walk(root, null, 0);
+  }
+  for (final block in snapshotBlocks) {
+    if (!seen.contains(block.id) && isContent(block) && block.hasText()) {
+      seen.add(block.id);
+      result.add(view(block, null, 0));
+    }
+  }
+  return result;
 }
 
 /// One user-facing relation value, replayed to its current state and

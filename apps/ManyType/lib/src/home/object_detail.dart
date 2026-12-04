@@ -1,14 +1,25 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart'
-    show KeyDownEvent, LogicalKeyboardKey, TextInputAction;
+    show
+        HardwareKeyboard,
+        KeyDownEvent,
+        KeyEvent,
+        LogicalKeyboardKey,
+        TextInputAction,
+        TextInputType;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:anytype/anytype.dart'
-    show NewBlockKind, ObjectMeta, ReplayedBlockView, ReplayedRelationView;
+    show
+        NewBlockKind,
+        ObjectMeta,
+        ReplayedBlockView,
+        ReplayedRelationView,
+        newBlockId;
 import 'package:manytype_protocol/models.dart'
-    show Block_Content_Text_Style, RelationFormat;
+    show Block_Content_Text_Style, Block_Position, RelationFormat;
 import 'package:manyui/manyui.dart';
 import 'package:manyui_hooks/manyui_hooks.dart';
 
@@ -56,82 +67,121 @@ class ObjectDetailView extends HookConsumerWidget {
     final saveError = useState<String?>(null);
     final pendingSaveCount = useRef(0);
     final latestSaveRequest = useRef(0);
+    final expandedToggles = useState<Set<String>>(const <String>{});
+    final focusRequest = useState<_BlockFocusRequest?>(null);
+    final pending = useState<List<PendingBlock>>(const <PendingBlock>[]);
     final meta = (metas ?? const <ObjectMeta>[])
         .where((candidate) => candidate.id == objectId)
         .firstOrNull;
     final displayName = meta?.displayName ?? 'Untitled';
 
-    Future<void> saveText(ReplayedBlockView block, String value) async {
+    /// Runs one write and keeps the save indicator in step with it.
+    Future<bool> tracked(
+      Future<void> Function() write, {
+      bool rethrowError = false,
+    }) async {
       final request = ++latestSaveRequest.value;
       pendingSaveCount.value++;
       saveState.value = _EditorSaveState.saving;
       saveError.value = null;
       try {
-        await saveBlockText(objectId, block.id, value);
+        await write();
         if (context.mounted && request == latestSaveRequest.value) {
           saveState.value = _EditorSaveState.saved;
         }
+        return true;
       } catch (error) {
         if (context.mounted && request == latestSaveRequest.value) {
           saveState.value = _EditorSaveState.failed;
           saveError.value = '$error';
         }
-        rethrow;
+        if (rethrowError) rethrow;
+        return false;
       } finally {
         pendingSaveCount.value--;
         if (context.mounted && pendingSaveCount.value > 0) {
           saveState.value = _EditorSaveState.saving;
         }
       }
+    }
+
+    Future<void> saveText(ReplayedBlockView block, String value) async {
+      await tracked(
+        () => saveBlockText(objectId, block.id, value),
+        rethrowError: true,
+      );
     }
 
     Future<void> saveChecked(ReplayedBlockView block, bool value) async {
-      final request = ++latestSaveRequest.value;
-      pendingSaveCount.value++;
-      saveState.value = _EditorSaveState.saving;
-      saveError.value = null;
-      try {
-        await ref
+      await tracked(
+        () => ref
             .read(objectsControllerProvider)
-            .editBlock(objectId, blockId: block.id, setChecked: value);
-        if (context.mounted && request == latestSaveRequest.value) {
-          saveState.value = _EditorSaveState.saved;
-        }
-      } catch (error) {
-        if (context.mounted && request == latestSaveRequest.value) {
-          saveState.value = _EditorSaveState.failed;
-          saveError.value = '$error';
-        }
-      } finally {
-        pendingSaveCount.value--;
-        if (context.mounted && pendingSaveCount.value > 0) {
-          saveState.value = _EditorSaveState.saving;
-        }
-      }
+            .editBlock(objectId, blockId: block.id, setChecked: value),
+      );
     }
 
     Future<void> removeBlock(ReplayedBlockView block) async {
-      final request = ++latestSaveRequest.value;
-      pendingSaveCount.value++;
-      saveState.value = _EditorSaveState.saving;
-      saveError.value = null;
-      try {
-        await ref
+      await tracked(
+        () => ref
             .read(objectsControllerProvider)
-            .removeBlock(objectId, blockId: block.id);
-        if (context.mounted && request == latestSaveRequest.value) {
-          saveState.value = _EditorSaveState.saved;
-        }
-      } catch (error) {
-        if (context.mounted && request == latestSaveRequest.value) {
-          saveState.value = _EditorSaveState.failed;
-          saveError.value = '$error';
-        }
-      } finally {
-        pendingSaveCount.value--;
-        if (context.mounted && pendingSaveCount.value > 0) {
-          saveState.value = _EditorSaveState.saving;
-        }
+            .removeBlock(objectId, blockId: block.id),
+      );
+    }
+
+    Future<void> moveBlock(
+      ReplayedBlockView block,
+      ReplayedBlockView target,
+      Block_Position position,
+    ) async {
+      await tracked(
+        () => ref
+            .read(objectsControllerProvider)
+            .moveBlock(
+              objectId,
+              blockId: block.id,
+              targetId: target.id,
+              position: position,
+            ),
+      );
+    }
+
+    /// Adds a block and puts the caret at its start. The block shows at
+    /// once, so typing can go on while the write finishes.
+    Future<void> insertBlock({
+      required NewBlockKind kind,
+      required String text,
+      required String targetId,
+      required Block_Position position,
+    }) async {
+      final id = newBlockId(kind);
+      pending.value = <PendingBlock>[
+        ...pending.value,
+        PendingBlock(
+          id: id,
+          kind: kind,
+          text: text,
+          targetId: targetId,
+          position: position,
+        ),
+      ];
+      focusRequest.value = _BlockFocusRequest(id);
+      final saved = await tracked(
+        () => ref
+            .read(objectsControllerProvider)
+            .insertBlock(
+              objectId,
+              text: text,
+              kind: kind,
+              targetId: targetId,
+              position: position,
+              blockId: id,
+            ),
+      );
+      if (!saved && context.mounted) {
+        pending.value = <PendingBlock>[
+          for (final block in pending.value)
+            if (block.id != id) block,
+        ];
       }
     }
 
@@ -144,6 +194,12 @@ class ObjectDetailView extends HookConsumerWidget {
         displayName: displayName,
       );
       if (deleted) onDeleted?.call();
+    }
+
+    void setExpanded(String toggleId, bool expanded) {
+      final next = Set<String>.of(expandedToggles.value);
+      expanded ? next.add(toggleId) : next.remove(toggleId);
+      expandedToggles.value = next;
     }
 
     return Column(
@@ -194,14 +250,178 @@ class ObjectDetailView extends HookConsumerWidget {
               final titleBlock = result.blocks
                   .where((block) => block.id == 'title')
                   .firstOrNull;
-              final bodyBlocks = result.blocks
-                  .where((block) => block.id != 'title')
-                  .toList(growable: false);
+              final saved = <String>{for (final b in result.blocks) b.id};
+              if (pending.value.any((block) => saved.contains(block.id))) {
+                // The replay has them now; drop the stand-ins after this
+                // frame, since state cannot change during build.
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!context.mounted) return;
+                  pending.value = <PendingBlock>[
+                    for (final block in pending.value)
+                      if (!saved.contains(block.id)) block,
+                  ];
+                });
+              }
+              final bodyBlocks = withPendingBlocks(
+                result.blocks.where((block) => block.id != 'title').toList(),
+                <PendingBlock>[
+                  for (final block in pending.value)
+                    if (!saved.contains(block.id)) block,
+                ],
+              );
               final listNumbers = numberedListPositions(bodyBlocks);
+              final siblings = <String?, List<ReplayedBlockView>>{};
+              for (final block in bodyBlocks) {
+                (siblings[block.parentId] ??= <ReplayedBlockView>[]).add(block);
+              }
+              final hidden = hiddenBlockIds(bodyBlocks, expandedToggles.value);
+              final topLevel = siblings[null] ?? const <ReplayedBlockView>[];
               final schemaMeta =
                   meta != null && (isTypeObject(meta) || isRelationObject(meta))
                   ? meta
                   : null;
+
+              Future<void> onEnter(
+                ReplayedBlockView block,
+                String before,
+                String after,
+              ) async {
+                if (block.id == 'title') {
+                  final first = topLevel.firstOrNull;
+                  await insertBlock(
+                    kind: NewBlockKind.text,
+                    text: '',
+                    targetId: first?.id ?? 'header',
+                    position: first == null
+                        ? Block_Position.Inner
+                        : Block_Position.Top,
+                  );
+                  return;
+                }
+                final listKind = _listKinds[block.style];
+                if (listKind != null && before.isEmpty && after.isEmpty) {
+                  // Enter on an empty list item ends the list.
+                  await tracked(
+                    () => ref
+                        .read(objectsControllerProvider)
+                        .editBlock(
+                          objectId,
+                          blockId: block.id,
+                          setStyle: Block_Content_Text_Style.Paragraph,
+                        ),
+                  );
+                  return;
+                }
+                if (block.style == Block_Content_Text_Style.Toggle) {
+                  if (expandedToggles.value.contains(block.id)) {
+                    await insertBlock(
+                      kind: NewBlockKind.text,
+                      text: after,
+                      targetId: block.id,
+                      position: Block_Position.InnerFirst,
+                    );
+                  } else {
+                    await insertBlock(
+                      kind: NewBlockKind.toggle,
+                      text: after,
+                      targetId: block.id,
+                      position: Block_Position.Bottom,
+                    );
+                  }
+                  return;
+                }
+                await insertBlock(
+                  kind: listKind ?? NewBlockKind.text,
+                  text: after,
+                  targetId: block.id,
+                  position: Block_Position.Bottom,
+                );
+              }
+
+              Widget bodyBlock(int index) {
+                final block = bodyBlocks[index];
+                final group = siblings[block.parentId]!;
+                final at = group.indexWhere((b) => b.id == block.id);
+                final previous = at > 0 ? group[at - 1] : null;
+                final next = at + 1 < group.length ? group[at + 1] : null;
+                final isToggle =
+                    block.style == Block_Content_Text_Style.Toggle &&
+                    !block.isDivider;
+                final expanded = expandedToggles.value.contains(block.id);
+                final request = focusRequest.value;
+                final controls = _BlockControlCallbacks(
+                  onRemove: () => removeBlock(block),
+                  onMoveUp: previous == null
+                      ? null
+                      : () => moveBlock(block, previous, Block_Position.Top),
+                  onMoveDown: next == null
+                      ? null
+                      : () => moveBlock(block, next, Block_Position.Bottom),
+                );
+                final Widget child = block.isDivider
+                    ? _DividerBlock(
+                        block: block,
+                        controls: controls,
+                        onEnter: () => insertBlock(
+                          kind: NewBlockKind.text,
+                          text: '',
+                          targetId: block.id,
+                          position: Block_Position.Bottom,
+                        ),
+                        focusRequested: request?.blockId == block.id,
+                        onFocusRequestHandled: () => focusRequest.value = null,
+                      )
+                    : _EditableBlock(
+                        block: block,
+                        number: listNumbers[index],
+                        onSaveText: saveText,
+                        onSaveChecked: saveChecked,
+                        onEnter: onEnter,
+                        controls: controls,
+                        expanded: isToggle ? expanded : null,
+                        onToggleExpanded: isToggle
+                            ? () => setExpanded(block.id, !expanded)
+                            : null,
+                        focusRequested: request?.blockId == block.id,
+                        onFocusRequestHandled: () => focusRequest.value = null,
+                      );
+                final hasChildren = siblings.containsKey(block.id);
+                return Padding(
+                  key: ValueKey<String>('$objectId/${block.id}'),
+                  padding: EdgeInsets.only(
+                    left: block.depth * _nestIndent,
+                    bottom: 8,
+                  ),
+                  child: isToggle && expanded && !hasChildren
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            child,
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                left: _nestIndent,
+                                top: 4,
+                              ),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: MButton(
+                                  variant: MButtonVariant.ghost,
+                                  size: MButtonSize.sm,
+                                  onPressed: () => insertBlock(
+                                    kind: NewBlockKind.text,
+                                    text: '',
+                                    targetId: block.id,
+                                    position: Block_Position.Inner,
+                                  ),
+                                  child: const Text('Add a block inside'),
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : child,
+                );
+              }
 
               return ListView(
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 56),
@@ -227,6 +447,7 @@ class ObjectDetailView extends HookConsumerWidget {
                                   : 'Type name',
                               onSaveText: saveText,
                               onSaveChecked: saveChecked,
+                              onEnter: schemaMeta == null ? onEnter : null,
                             )
                           else
                             Text(
@@ -249,20 +470,12 @@ class ObjectDetailView extends HookConsumerWidget {
                               index < bodyBlocks.length;
                               index++
                             )
-                              Padding(
-                                key: ValueKey<String>(
-                                  '$objectId/${bodyBlocks[index].id}',
-                                ),
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: _EditableBlock(
-                                  block: bodyBlocks[index],
-                                  number: listNumbers[index],
-                                  onSaveText: saveText,
-                                  onSaveChecked: saveChecked,
-                                  onRemove: removeBlock,
-                                ),
-                              ),
-                            _AddBlockComposer(objectId: objectId),
+                              if (!hidden.contains(bodyBlocks[index].id))
+                                bodyBlock(index),
+                            _AddBlockComposer(
+                              objectId: objectId,
+                              afterBlockId: topLevel.lastOrNull?.id,
+                            ),
                             const SizedBox(height: 24),
                             _PropertiesSection(
                               objectId: objectId,
@@ -283,22 +496,143 @@ class ObjectDetailView extends HookConsumerWidget {
   }
 }
 
+/// How far a nested block sits in: under a toggle's text, past its button.
+const double _nestIndent = 42;
+
+/// The kind Enter continues with after a list item of each list style.
+const _listKinds = <Block_Content_Text_Style, NewBlockKind>{
+  Block_Content_Text_Style.Numbered: NewBlockKind.numbered,
+  Block_Content_Text_Style.Marked: NewBlockKind.bulleted,
+  Block_Content_Text_Style.Checkbox: NewBlockKind.checkbox,
+};
+
+/// A block that should take the caret once it is on screen.
+class _BlockFocusRequest {
+  const _BlockFocusRequest(this.blockId);
+
+  final String blockId;
+}
+
+/// A block added in this view whose write has not reached the replay yet.
+class PendingBlock {
+  const PendingBlock({
+    required this.id,
+    required this.kind,
+    required this.text,
+    required this.targetId,
+    required this.position,
+  });
+
+  final String id;
+  final NewBlockKind kind;
+  final String text;
+  final String targetId;
+  final Block_Position position;
+}
+
+/// The text style the replay reports for a new block of [kind].
+Block_Content_Text_Style styleForBlockKind(NewBlockKind kind) => switch (kind) {
+  NewBlockKind.heading => Block_Content_Text_Style.Header2,
+  NewBlockKind.bulleted => Block_Content_Text_Style.Marked,
+  NewBlockKind.numbered => Block_Content_Text_Style.Numbered,
+  NewBlockKind.checkbox => Block_Content_Text_Style.Checkbox,
+  NewBlockKind.toggle => Block_Content_Text_Style.Toggle,
+  NewBlockKind.quote => Block_Content_Text_Style.Quote,
+  NewBlockKind.callout => Block_Content_Text_Style.Callout,
+  NewBlockKind.code => Block_Content_Text_Style.Code,
+  NewBlockKind.text ||
+  NewBlockKind.divider => Block_Content_Text_Style.Paragraph,
+};
+
+/// [blocks] in page order with each [pending] block placed where its
+/// write will put it: before or after its target (past the target's
+/// nested blocks), or first or last inside it. A pending block whose target
+/// is not on the page goes at the end.
+List<ReplayedBlockView> withPendingBlocks(
+  List<ReplayedBlockView> blocks,
+  List<PendingBlock> pending,
+) {
+  final result = List<ReplayedBlockView>.of(blocks);
+  for (final block in pending) {
+    final at = result.indexWhere((b) => b.id == block.targetId);
+    final target = at < 0 ? null : result[at];
+    var end = at + 1;
+    while (target != null &&
+        end < result.length &&
+        result[end].depth > target.depth) {
+      end++;
+    }
+    final inside =
+        block.position == Block_Position.Inner ||
+        block.position == Block_Position.InnerFirst;
+    final view = ReplayedBlockView(
+      id: block.id,
+      style: styleForBlockKind(block.kind),
+      text: block.text,
+      checked: block.kind == NewBlockKind.checkbox ? false : null,
+      parentId: target == null
+          ? null
+          : inside
+          ? target.id
+          : target.parentId,
+      depth: target == null ? 0 : target.depth + (inside ? 1 : 0),
+      isDivider: block.kind == NewBlockKind.divider,
+    );
+    if (target == null) {
+      result.add(view);
+    } else {
+      result.insert(switch (block.position) {
+        Block_Position.Top => at,
+        Block_Position.InnerFirst => at + 1,
+        _ => end,
+      }, view);
+    }
+  }
+  return result;
+}
+
 /// The number each numbered-list block in [blocks] shows, or null for
 /// blocks of any other style. Every run of consecutive numbered-list
-/// blocks counts from 1; any other block ends the run. Blocks are flat in
-/// this editor, so there is no nesting to account for.
+/// blocks under the same parent counts from 1; any other block under that
+/// parent ends the run. Blocks nested in a list item do not end its run.
 List<int?> numberedListPositions(List<ReplayedBlockView> blocks) {
+  final runs = <String?, int>{};
   final numbers = <int?>[];
-  var run = 0;
   for (final block in blocks) {
-    if (block.style == Block_Content_Text_Style.Numbered) {
-      numbers.add(++run);
+    if (block.style == Block_Content_Text_Style.Numbered && !block.isDivider) {
+      final number = (runs[block.parentId] ?? 0) + 1;
+      runs[block.parentId] = number;
+      numbers.add(number);
     } else {
-      run = 0;
+      runs[block.parentId] = 0;
       numbers.add(null);
     }
   }
   return numbers;
+}
+
+/// Ids of the blocks inside a collapsed toggle, at any depth. A toggle is
+/// collapsed unless its id is in [expandedToggles].
+Set<String> hiddenBlockIds(
+  List<ReplayedBlockView> blocks,
+  Set<String> expandedToggles,
+) {
+  final hidden = <String>{};
+  final collapsed = <String>{
+    for (final block in blocks)
+      if (block.style == Block_Content_Text_Style.Toggle &&
+          !block.isDivider &&
+          !expandedToggles.contains(block.id))
+        block.id,
+  };
+  for (final block in blocks) {
+    final parent = block.parentId;
+    if (parent != null &&
+        (collapsed.contains(parent) || hidden.contains(parent))) {
+      hidden.add(block.id);
+    }
+  }
+  return hidden;
 }
 
 class _EditorToolbar extends StatelessWidget {
@@ -483,7 +817,156 @@ typedef _SaveText =
     Future<void> Function(ReplayedBlockView block, String value);
 typedef _SaveChecked =
     Future<void> Function(ReplayedBlockView block, bool value);
-typedef _RemoveBlock = Future<void> Function(ReplayedBlockView block);
+typedef _OnEnter =
+    Future<void> Function(ReplayedBlockView block, String before, String after);
+
+/// What a block's hover and focus controls do. A null move callback means
+/// the block is already first or last among its siblings.
+class _BlockControlCallbacks {
+  const _BlockControlCallbacks({
+    required this.onRemove,
+    this.onMoveUp,
+    this.onMoveDown,
+  });
+
+  final Future<void> Function() onRemove;
+  final Future<void> Function()? onMoveUp;
+  final Future<void> Function()? onMoveDown;
+
+  /// Ctrl+Shift+Up/Down (Cmd+Shift on macOS) moves the block.
+  KeyEventResult handleMoveKey(KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final keyboard = HardwareKeyboard.instance;
+    if (!keyboard.isShiftPressed ||
+        !(keyboard.isControlPressed || keyboard.isMetaPressed)) {
+      return KeyEventResult.ignored;
+    }
+    final move = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowUp => onMoveUp,
+      LogicalKeyboardKey.arrowDown => onMoveDown,
+      _ => null,
+    };
+    if (event.logicalKey != LogicalKeyboardKey.arrowUp &&
+        event.logicalKey != LogicalKeyboardKey.arrowDown) {
+      return KeyEventResult.ignored;
+    }
+    if (move != null) unawaited(move());
+    return KeyEventResult.handled;
+  }
+}
+
+/// Wraps a block with its move and remove buttons, shown while the pointer
+/// is over the block or focus is inside it.
+class _BlockFrame extends HookWidget {
+  const _BlockFrame({required this.controls, required this.child});
+
+  final _BlockControlCallbacks controls;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final hovered = useState(false);
+    final focusWithin = useState(false);
+    final busy = useState(false);
+
+    VoidCallback? run(Future<void> Function()? action) {
+      if (action == null || busy.value) return null;
+      return () async {
+        busy.value = true;
+        try {
+          await action();
+        } finally {
+          if (context.mounted) busy.value = false;
+        }
+      };
+    }
+
+    Widget button(MIconData icon, String label, VoidCallback? onPressed) =>
+        MIconButton(
+          icon: icon,
+          label: label,
+          size: MButtonSize.sm,
+          variant: MButtonVariant.ghost,
+          onPressed: onPressed,
+        );
+
+    return MouseRegion(
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (value) => focusWithin.value = value,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(child: child),
+            const SizedBox(width: 4),
+            Padding(
+              padding: const EdgeInsets.only(top: 5),
+              // Kept in the layout so text does not shift when they appear.
+              // Out of the Tab order, so Tab still moves from block to
+              // block; screen readers still reach them, and the keyboard
+              // has Ctrl+Shift+arrows and Backspace.
+              child: Visibility.maintain(
+                visible: hovered.value || focusWithin.value,
+                child: ExcludeFocus(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      button(
+                        MIconData.arrowUp,
+                        'Move block up',
+                        run(controls.onMoveUp),
+                      ),
+                      button(
+                        MIconData.arrowDown,
+                        'Move block down',
+                        run(controls.onMoveDown),
+                      ),
+                      button(
+                        MIconData.trash,
+                        'Remove block',
+                        run(controls.onRemove),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The EditableText behind [node], for reading and setting the selection.
+/// MTextField keeps its text controller private.
+EditableTextState? _editableOf(FocusNode node) =>
+    node.context?.findAncestorStateOfType<EditableTextState>();
+
+/// Requests focus for a newly shown block once, with the caret at its start.
+void _useFocusRequest(
+  FocusNode focusNode,
+  bool requested,
+  VoidCallback? onHandled,
+) {
+  useEffect(() {
+    if (!requested) return null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final editable = _editableOf(focusNode);
+      if (editable != null) {
+        editable.widget.controller.selection = const TextSelection.collapsed(
+          offset: 0,
+        );
+      }
+      focusNode.requestFocus();
+      onHandled?.call();
+    });
+    return null;
+  }, <Object?>[requested]);
+}
 
 class _EditableBlock extends HookWidget {
   const _EditableBlock({
@@ -494,16 +977,31 @@ class _EditableBlock extends HookWidget {
     this.title = false,
     this.titleSemanticLabel,
     this.number,
-    this.onRemove,
+    this.onEnter,
+    this.controls,
+    this.expanded,
+    this.onToggleExpanded,
+    this.focusRequested = false,
+    this.onFocusRequestHandled,
   });
 
   final ReplayedBlockView block;
   final _SaveText onSaveText;
   final _SaveChecked onSaveChecked;
-  final _RemoveBlock? onRemove;
   final bool title;
   final String? titleSemanticLabel;
   final int? number;
+
+  /// Enter without Shift: the text before and after the caret. Null for
+  /// fields where Enter only saves.
+  final _OnEnter? onEnter;
+  final _BlockControlCallbacks? controls;
+
+  /// Non-null for a toggle: whether its contents are shown.
+  final bool? expanded;
+  final VoidCallback? onToggleExpanded;
+  final bool focusRequested;
+  final VoidCallback? onFocusRequestHandled;
 
   @override
   Widget build(BuildContext context) {
@@ -516,31 +1014,10 @@ class _EditableBlock extends HookWidget {
     final saveTail = useRef<Future<void>>(Future<void>.value());
     final checkedController = useMController<bool>(block.checked ?? false);
     final pendingCheckedSaves = useRef(0);
-    final hovered = useState(false);
-    final focusWithin = useState(false);
-    final removing = useState(false);
-
-    Future<void> remove() async {
-      final onRemove = this.onRemove;
-      if (onRemove == null || removing.value) return;
-      removing.value = true;
-      await onRemove(block);
-      if (context.mounted) removing.value = false;
-    }
-
-    // Backspace in an empty block removes it, as in most editors.
-    focusNode.onKeyEvent = (node, event) {
-      if (onRemove != null &&
-          event is KeyDownEvent &&
-          event.logicalKey == LogicalKeyboardKey.backspace &&
-          controller.value.isEmpty) {
-        // Keep the caret in the document: move to the block above first.
-        node.previousFocus();
-        unawaited(remove());
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    };
+    // A global key keeps the field, and its focus, when a style change
+    // wraps it differently (a list item that Enter turns into text).
+    final fieldKey = useMemoized(GlobalKey.new);
+    _useFocusRequest(focusNode, focusRequested, onFocusRequestHandled);
 
     Future<void> commit([String? submitted]) {
       final value = submitted ?? controller.value;
@@ -563,6 +1040,58 @@ class _EditableBlock extends HookWidget {
       saveTail.value = operation;
       return operation;
     }
+
+    KeyEventResult handleEnter(FocusNode node) {
+      final onEnter = this.onEnter;
+      final keyboard = HardwareKeyboard.instance;
+      // Shift+Enter is a line break, handled by the field itself.
+      if (onEnter == null || keyboard.isShiftPressed) {
+        return KeyEventResult.ignored;
+      }
+      // Code keeps Enter for new lines; Ctrl or Cmd+Enter leaves it.
+      if (block.style == Block_Content_Text_Style.Code &&
+          !(keyboard.isControlPressed || keyboard.isMetaPressed)) {
+        return KeyEventResult.ignored;
+      }
+      final value = controller.value;
+      final selection = _editableOf(node)?.textEditingValue.selection;
+      final valid =
+          selection != null &&
+          selection.isValid &&
+          selection.end <= value.length;
+      final before = valid ? value.substring(0, selection.start) : value;
+      final after = valid ? value.substring(selection.end) : '';
+      // Not waiting on the save: the new block shows at once, and the
+      // writes still happen one after another.
+      if (title) {
+        unawaited(commit());
+        unawaited(onEnter(block, value, ''));
+        return KeyEventResult.handled;
+      }
+      controller.value = before;
+      unawaited(commit(before));
+      unawaited(onEnter(block, before, after));
+      return KeyEventResult.handled;
+    }
+
+    focusNode.onKeyEvent = (node, event) {
+      if (event is! KeyDownEvent) return KeyEventResult.ignored;
+      if (event.logicalKey == LogicalKeyboardKey.enter ||
+          event.logicalKey == LogicalKeyboardKey.numpadEnter) {
+        return handleEnter(node);
+      }
+      final controls = this.controls;
+      if (controls == null) return KeyEventResult.ignored;
+      // Backspace in an empty block removes it, as in most editors.
+      if (event.logicalKey == LogicalKeyboardKey.backspace &&
+          controller.value.isEmpty) {
+        // Keep the caret in the document: move to the block above first.
+        node.previousFocus();
+        unawaited(controls.onRemove());
+        return KeyEventResult.handled;
+      }
+      return controls.handleMoveKey(event);
+    };
 
     Future<void> toggleChecked(bool value) async {
       pendingCheckedSaves.value++;
@@ -605,6 +1134,7 @@ class _EditableBlock extends HookWidget {
       return null;
     }, <Object?>[block.id, block.checked]);
 
+    final isCode = block.style == Block_Content_Text_Style.Code;
     final textStyle = title
         ? theme.typography.headlineLarge.copyWith(fontWeight: FontWeight.w700)
         : switch (block.style) {
@@ -614,18 +1144,25 @@ class _EditableBlock extends HookWidget {
             Block_Content_Text_Style.Quote => theme.typography.body.copyWith(
               fontStyle: FontStyle.italic,
             ),
+            Block_Content_Text_Style.Code => theme.typography.code,
             _ => theme.typography.body,
           };
     final field = MTextField(
-      key: ValueKey<String>(block.id),
+      key: fieldKey,
       controller: controller,
       focusNode: focusNode,
-      placeholder: title ? 'Untitled' : 'Write something...',
+      placeholder: title
+          ? 'Untitled'
+          : isCode
+          ? 'Code'
+          : 'Write something...',
       semanticLabel: title
           ? titleSemanticLabel ?? 'Page title'
           : _blockSemanticLabel(block.style, number),
       minLines: title ? 1 : null,
       maxLines: title ? 2 : null,
+      // Multiline, so Shift+Enter (and Enter in code) can add a line break.
+      keyboardType: title ? null : TextInputType.multiline,
       textInputAction: title ? TextInputAction.done : TextInputAction.newline,
       onSubmitted: commit,
       style: MTextFieldStyleDelta(
@@ -650,42 +1187,9 @@ class _EditableBlock extends HookWidget {
       checkedController,
       toggleChecked,
     );
-    if (onRemove == null) return content;
-    final showRemove = hovered.value || focusWithin.value;
-    return MouseRegion(
-      onEnter: (_) => hovered.value = true,
-      onExit: (_) => hovered.value = false,
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onFocusChange: (value) => focusWithin.value = value,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Expanded(child: content),
-            const SizedBox(width: 4),
-            Padding(
-              padding: const EdgeInsets.only(top: 5),
-              // Kept in the layout so text does not shift when it appears.
-              // Out of the Tab order, so Tab still moves from block to
-              // block; screen readers still reach it.
-              child: Visibility.maintain(
-                visible: showRemove,
-                child: ExcludeFocus(
-                  child: MIconButton(
-                    icon: MIconData.trash,
-                    label: 'Remove block',
-                    size: MButtonSize.sm,
-                    variant: MButtonVariant.ghost,
-                    onPressed: removing.value ? null : remove,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    final controls = this.controls;
+    if (controls == null) return content;
+    return _BlockFrame(controls: controls, child: content);
   }
 
   Widget _styledBlock(
@@ -724,7 +1228,7 @@ class _EditableBlock extends HookWidget {
               child: Text(
                 block.style == Block_Content_Text_Style.Numbered
                     ? '${number ?? 1}.'
-                    : '\u2022',
+                    : '•',
                 textAlign: TextAlign.right,
                 style: theme.typography.body.copyWith(
                   color: theme.colors.mutedForeground,
@@ -747,28 +1251,96 @@ class _EditableBlock extends HookWidget {
         child: Padding(padding: const EdgeInsets.only(left: 10), child: field),
       );
     }
-    if (block.style == Block_Content_Text_Style.Callout) {
+    if (block.style == Block_Content_Text_Style.Callout ||
+        block.style == Block_Content_Text_Style.Code) {
       return MInsetPanel(padding: const EdgeInsets.all(8), child: field);
     }
     if (block.style == Block_Content_Text_Style.Toggle) {
+      final open = expanded ?? false;
+      final name = block.text.isEmpty ? 'toggle' : '"${block.text}"';
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: MIcon(
-              MIconData.chevronRight,
-              size: 16,
-              excludeFromSemantics: true,
-              color: theme.colors.mutedForeground,
+            padding: const EdgeInsets.only(top: 5),
+            child: MIconButton(
+              icon: open ? MIconData.chevronDown : MIconData.chevronRight,
+              label: open ? 'Collapse $name' : 'Expand $name',
+              size: MButtonSize.sm,
+              variant: MButtonVariant.ghost,
+              onPressed: onToggleExpanded,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 2),
           Expanded(child: field),
         ],
       );
     }
     return field;
+  }
+}
+
+/// A divider block: a line that can take focus so the keyboard can move,
+/// remove, or add a block after it.
+class _DividerBlock extends HookWidget {
+  const _DividerBlock({
+    required this.block,
+    required this.controls,
+    required this.onEnter,
+    this.focusRequested = false,
+    this.onFocusRequestHandled,
+  });
+
+  final ReplayedBlockView block;
+  final _BlockControlCallbacks controls;
+  final Future<void> Function() onEnter;
+  final bool focusRequested;
+  final VoidCallback? onFocusRequestHandled;
+
+  @override
+  Widget build(BuildContext context) {
+    final focusNode = useFocusNode();
+    final focused = useState(false);
+    _useFocusRequest(focusNode, focusRequested, onFocusRequestHandled);
+
+    return _BlockFrame(
+      controls: controls,
+      child: Focus(
+        focusNode: focusNode,
+        onFocusChange: (value) => focused.value = value,
+        onKeyEvent: (node, event) {
+          if (event is! KeyDownEvent) return KeyEventResult.ignored;
+          if (event.logicalKey == LogicalKeyboardKey.backspace ||
+              event.logicalKey == LogicalKeyboardKey.delete) {
+            node.previousFocus();
+            unawaited(controls.onRemove());
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.enter ||
+              event.logicalKey == LogicalKeyboardKey.numpadEnter) {
+            unawaited(onEnter());
+            return KeyEventResult.handled;
+          }
+          return controls.handleMoveKey(event);
+        },
+        child: Semantics(
+          label: 'Divider',
+          focusable: true,
+          focused: focused.value,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: focusNode.requestFocus,
+            child: MFocusRing(
+              focused: focused.value,
+              child: const SizedBox(
+                height: 42,
+                child: Center(child: MDivider()),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -789,9 +1361,13 @@ String _blockSemanticLabel(Block_Content_Text_Style style, int? number) =>
     };
 
 class _AddBlockComposer extends HookConsumerWidget {
-  const _AddBlockComposer({required this.objectId});
+  const _AddBlockComposer({required this.objectId, this.afterBlockId});
 
   final String objectId;
+
+  /// The last top-level block, which the new block goes after. Null on an
+  /// empty page.
+  final String? afterBlockId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -802,14 +1378,24 @@ class _AddBlockComposer extends HookConsumerWidget {
     final error = useState<String?>(null);
 
     Future<void> insert() async {
-      final text = controller.value.trim();
-      if (text.isEmpty || busy.value) return;
+      final divider = kind.value == NewBlockKind.divider;
+      final text = divider ? '' : controller.value.trim();
+      if ((text.isEmpty && !divider) || busy.value) return;
       busy.value = true;
       error.value = null;
       try {
+        final after = afterBlockId;
         await ref
             .read(objectsControllerProvider)
-            .insertBlock(objectId, text: text, kind: kind.value);
+            .insertBlock(
+              objectId,
+              text: text,
+              kind: kind.value,
+              targetId: after ?? 'header',
+              position: after == null
+                  ? Block_Position.Inner
+                  : Block_Position.Bottom,
+            );
         if (!context.mounted) return;
         controller.value = '';
         expanded.value = false;
@@ -844,19 +1430,21 @@ class _AddBlockComposer extends HookConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          MField(
-            label: 'Content',
-            child: MTextField(
-              controller: controller,
-              autofocus: true,
-              enabled: !busy.value,
-              maxLines: 4,
-              placeholder: 'New block',
-              semanticLabel: 'New block text',
-              onSubmitted: (_) => insert(),
+          if (kind.value != NewBlockKind.divider) ...<Widget>[
+            MField(
+              label: 'Content',
+              child: MTextField(
+                controller: controller,
+                autofocus: true,
+                enabled: !busy.value,
+                maxLines: 4,
+                placeholder: 'New block',
+                semanticLabel: 'New block text',
+                onSubmitted: (_) => insert(),
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
+            const SizedBox(height: 10),
+          ],
           LayoutBuilder(
             builder: (context, constraints) {
               final picker = MSelect<NewBlockKind>(
