@@ -4,7 +4,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -273,6 +273,216 @@ void main() {
     expect(field('Property key'), findsNothing);
     expect(find.text('Format'), findsNothing);
     expect(find.byType(MCheckbox), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  ObjectMeta option(String id, String name, String key) => ObjectMeta(
+    id: id,
+    name: name,
+    types: const <String>['ot-relationOption'],
+    details: <String, String>{'relationKey': key, 'color': 'grey'},
+  );
+
+  Finder iconLabelled(String label) => find.byWidgetPredicate(
+    (widget) => widget is MIconButton && widget.label == label,
+  );
+
+  Future<void> openProperties(WidgetTester tester) async {
+    await tester.tap(find.text('Properties'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a property value can be edited and removed', (tester) async {
+    relations = const ReplayedObjectRelations(
+      objectId: 'a',
+      relations: <ReplayedRelationView>[
+        ReplayedRelationView(
+          key: 'shelf',
+          format: RelationFormat.shorttext,
+          stringValue: 'Top',
+        ),
+      ],
+    );
+    blocksById['a'] = <ReplayedBlockView>[title('Page A')];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+    await openProperties(tester);
+
+    await tester.tap(iconLabelled('Edit Shelf'));
+    await tester.pumpAndSettle();
+    final input = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) =>
+            widget is MTextField && widget.semanticLabel == 'Property value',
+      ),
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(input.first).controller.text, 'Top');
+    await tester.enterText(input.first, 'Bottom');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['set:shelf=Bottom']);
+    expect(find.text('Save'), findsNothing);
+
+    await tester.tap(iconLabelled('Remove Shelf'));
+    await tester.pumpAndSettle();
+    expect(inserts.last, 'unset:shelf');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a status value is chosen from the relation options', (
+    tester,
+  ) async {
+    objects = <ObjectMeta>[
+      option('o1', 'Draft', 'stage'),
+      option('o2', 'Review', 'stage'),
+      option('x', 'Elsewhere', 'other'),
+    ];
+    relations = const ReplayedObjectRelations(
+      objectId: 'a',
+      relations: <ReplayedRelationView>[
+        ReplayedRelationView(
+          key: 'stage',
+          format: RelationFormat.status,
+          statusOptionId: 'o1',
+          statusName: 'Draft',
+        ),
+      ],
+    );
+    blocksById['a'] = <ReplayedBlockView>[title('Page A')];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+    await openProperties(tester);
+
+    await tester.tap(iconLabelled('Edit Stage'));
+    await tester.pumpAndSettle();
+    final picker = find.byWidgetPredicate(
+      (widget) =>
+          widget is MSelect<String?> &&
+          widget.semanticLabel == 'Property status value',
+    );
+    await tester.ensureVisible(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    expect(find.text('Elsewhere'), findsNothing);
+    await tester.tap(find.text('Review').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['set:stage=o2']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tag values are checked from the options, and a new option '
+      'can be added and picked at once', (tester) async {
+    objects = <ObjectMeta>[
+      option('t1', 'Urgent', 'labels'),
+      option('t2', 'Later', 'labels'),
+    ];
+    relations = const ReplayedObjectRelations(
+      objectId: 'a',
+      relations: <ReplayedRelationView>[
+        ReplayedRelationView(
+          key: 'labels',
+          format: RelationFormat.tag,
+          tagOptions: <ReplayedTagOption>[
+            ReplayedTagOption(optionId: 't1', name: 'Urgent'),
+          ],
+        ),
+      ],
+    );
+    blocksById['a'] = <ReplayedBlockView>[title('Page A')];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+    await openProperties(tester);
+
+    await tester.tap(iconLabelled('Edit Labels'));
+    await tester.pumpAndSettle();
+    MCheckbox box(String name) => tester.widget<MCheckbox>(
+      find.byWidgetPredicate(
+        (widget) => widget is MCheckbox && widget.semanticLabel == name,
+      ),
+    );
+    expect(box('Urgent').initialValue, isTrue);
+    expect(box('Later').initialValue, isFalse);
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is MCheckbox && widget.semanticLabel == 'Later',
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final newOption = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) =>
+            widget is MTextField && widget.semanticLabel == 'New option name',
+      ),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(newOption.first, 'Someday');
+    await tester.tap(find.text('Add option').first);
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['option:labels=Someday']);
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(inserts.last, 'set:labels=t1+t2+opt-new');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a status relation page edits its options', (tester) async {
+    objects = <ObjectMeta>[
+      ObjectMeta(
+        id: 'a',
+        name: 'Stage',
+        types: const <String>['ot-relation'],
+        details: <String, String>{
+          'uniqueKey': 'stage',
+          'relationFormat': '${RelationFormat.status.value}',
+        },
+      ),
+      option('o1', 'Draft', 'stage'),
+    ];
+    blocksById['a'] = <ReplayedBlockView>[title('Stage')];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    expect(find.text('Options'), findsOneWidget);
+    final name = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) =>
+            widget is MTextField && widget.semanticLabel == 'Option name',
+      ),
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(name).controller.text, 'Draft');
+    await tester.enterText(name, 'Outline');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['option-edit:o1=Outline']);
+
+    await tester.tap(iconLabelled('Remove Draft'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove').last);
+    await tester.pumpAndSettle();
+    expect(inserts.last, 'option-delete:o1');
+
+    final newOption = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) =>
+            widget is MTextField && widget.semanticLabel == 'New option name',
+      ),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(newOption, 'Final');
+    await tester.tap(find.text('Add option'));
+    await tester.pumpAndSettle();
+    expect(inserts.last, 'option:stage=Final');
     expect(tester.takeException(), isNull);
   });
 
@@ -962,6 +1172,63 @@ class _GatedObjectsController extends ObjectsController {
       setText: setText,
       setChecked: setChecked,
     );
+  }
+
+  @override
+  Future<EditRelationOfflineResult?> editRelation(
+    String objectId, {
+    required String relationKey,
+    String? stringValue,
+    List<String>? stringListValue,
+    String? boolValue,
+    String? dateValue,
+    String? objectIdValue,
+    String? status,
+  }) async {
+    final value =
+        stringValue ??
+        stringListValue?.join('+') ??
+        boolValue ??
+        dateValue ??
+        objectIdValue ??
+        status;
+    _inserts.add('set:$relationKey=$value');
+    return null;
+  }
+
+  @override
+  Future<EditRelationOfflineResult?> removeRelationValue(
+    String objectId, {
+    required String relationKey,
+  }) async {
+    _inserts.add('unset:$relationKey');
+    return null;
+  }
+
+  @override
+  Future<String?> createRelationOption({
+    required String relationKey,
+    required String name,
+    String color = 'grey',
+  }) async {
+    _inserts.add('option:$relationKey=$name');
+    return 'opt-new';
+  }
+
+  @override
+  Future<EditRelationOfflineResult?> editRelationOption(
+    String optionId, {
+    String? name,
+    String? color,
+  }) async {
+    _inserts.add('option-edit:$optionId=${name ?? color}');
+    return null;
+  }
+
+  @override
+  Future<DeleteResult?> deleteRelationOption(String optionId) async {
+    _inserts.add('option-delete:$optionId');
+    return null;
   }
 
   @override

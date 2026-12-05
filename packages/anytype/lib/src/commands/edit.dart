@@ -16,6 +16,7 @@ import '../collection_keys.dart';
 import '../config.dart';
 import '../identity.dart';
 import '../store/database.dart';
+import '../structured_replay.dart' show structuralRelationKeys;
 import '../sync_service.dart';
 import '../tree_write_metadata.dart';
 import 'file_relation_source.dart';
@@ -1269,6 +1270,83 @@ Future<EditRelationOfflineResult> editRelationOffline(
     objectId: objectId,
     relationKey: relationKey,
     changeId: relationTreeChange.id,
+  );
+}
+
+/// Removes [relationKey]'s value from [objectId] with a signed
+/// `DetailsUnset` change, offline like [editRelationOffline]. Built-in
+/// metadata such as the name cannot be removed this way.
+Future<EditRelationOfflineResult> removeRelationValueOffline(
+  String objectId,
+  ManytypeDatabase db,
+  CliConfig config, {
+  required String relationKey,
+  Identity? identityOverride,
+}) async {
+  if (structuralRelationKeys.contains(relationKey)) {
+    throw ArgumentError.value(relationKey, 'relationKey', 'is built in');
+  }
+  final write = await _ObjectWrite.open(
+    objectId,
+    db,
+    config,
+    identityOverride: identityOverride,
+  );
+  final changeId = await write.write([
+    changes_proto.Change_Content(
+      detailsUnset: changes_proto.Change_DetailsUnset(key: relationKey),
+    ),
+  ]);
+  return EditRelationOfflineResult(
+    objectId: objectId,
+    relationKey: relationKey,
+    changeId: changeId,
+  );
+}
+
+/// Renames and/or recolors one status or tag option (an STRelationOption
+/// object) with a signed `DetailsSet` change, offline like
+/// [editRelationOffline]. The name goes to `name` and `text`, as
+/// `createCommand` writes them; [color] must be in [optionColorPalette].
+Future<EditRelationOfflineResult> editRelationOptionOffline(
+  String optionId,
+  ManytypeDatabase db,
+  CliConfig config, {
+  String? name,
+  String? color,
+  Identity? identityOverride,
+}) async {
+  final trimmed = name?.trim();
+  if (trimmed == null && color == null) {
+    throw ArgumentError('editRelationOptionOffline needs a name or a color');
+  }
+  if (trimmed != null && trimmed.isEmpty) {
+    throw ArgumentError.value(name, 'name', 'is empty');
+  }
+  if (color != null && !optionColorPalette.contains(color)) {
+    throw ArgumentError.value(color, 'color', 'is not in the palette');
+  }
+  final write = await _ObjectWrite.open(
+    optionId,
+    db,
+    config,
+    identityOverride: identityOverride,
+  );
+  changes_proto.Change_Content set(String key, String value) =>
+      changes_proto.Change_Content(
+        detailsSet: changes_proto.Change_DetailsSet(
+          key: key,
+          value: Value(stringValue: value),
+        ),
+      );
+  final changeId = await write.write([
+    if (trimmed != null) ...[set('name', trimmed), set('text', trimmed)],
+    if (color != null) set('color', color),
+  ]);
+  return EditRelationOfflineResult(
+    objectId: optionId,
+    relationKey: trimmed != null ? 'name' : 'color',
+    changeId: changeId,
   );
 }
 

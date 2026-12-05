@@ -251,6 +251,39 @@ final spaceRelationsProvider = FutureProvider.family<List<ObjectMeta>, String>((
   return metas.where((m) => m.types.contains('ot-relation')).toList();
 });
 
+/// The keys a relation's values may be stored under: its `relationKey`
+/// (the official client) and its `uniqueKey` with and without the `rel-`
+/// prefix (ManyType's own relations).
+Set<String> relationKeysOf(ObjectMeta relation) {
+  final keys = <String>{};
+  for (final raw in <String?>[
+    relation.details['relationKey'],
+    relation.details['uniqueKey'],
+  ]) {
+    if (raw == null || raw.isEmpty) continue;
+    keys.add(raw);
+    if (raw.startsWith('rel-')) keys.add(raw.substring(4));
+  }
+  return keys;
+}
+
+/// A property key with and without the `rel-` prefix, so options and
+/// values written by either client match.
+Set<String> relationKeyVariants(String key) => <String>{
+  key,
+  if (key.startsWith('rel-')) key.substring(4) else 'rel-$key',
+};
+
+/// The status or tag options of a relation stored under any of [keys], in
+/// the order they were made.
+List<ObjectMeta> relationOptionsFor(List<ObjectMeta> metas, Set<String> keys) =>
+    <ObjectMeta>[
+      for (final meta in metas)
+        if (meta.types.contains('ot-relationOption') &&
+            keys.contains(meta.details['relationKey']))
+          meta,
+    ];
+
 /// Text-block styles `createCommand` can produce offline, plus `type`: an
 /// STType object (`createCommand`'s `asType` flag) so a type-picker on
 /// create has something to populate itself with -- without this, the
@@ -698,11 +731,103 @@ class ObjectsController {
       dateValue: dateValue,
       objectIdValue: objectIdValue,
       status: status,
+      identityOverride: session.identity,
     );
     _ref.invalidate(objectRelationsProvider(objectId));
     _ref.invalidate(objectDetailProvider(objectId));
     return result;
   });
+
+  /// Removes [relationKey]'s value from [objectId] via
+  /// `removeRelationValueOffline`. Returns null when no session is open.
+  Future<EditRelationOfflineResult?> removeRelationValue(
+    String objectId, {
+    required String relationKey,
+  }) => _runMutation(() async {
+    final session = await _ref.read(sessionProvider.future);
+    if (session == null) {
+      return null;
+    }
+    await _markLocalChangesPending();
+    final result = await removeRelationValueOffline(
+      objectId,
+      session.db,
+      session.config,
+      relationKey: relationKey,
+      identityOverride: session.identity,
+    );
+    _ref.invalidate(objectRelationsProvider(objectId));
+    _ref.invalidate(objectDetailProvider(objectId));
+    return result;
+  });
+
+  /// Adds a status or tag option named [name] to the relation [relationKey]
+  /// and refreshes the object list the options are read from. Returns the
+  /// new option's id, or null when no session is open.
+  Future<String?> createRelationOption({
+    required String relationKey,
+    required String name,
+    String color = 'grey',
+  }) => _runMutation(() async {
+    final session = await _ref.read(sessionProvider.future);
+    if (session == null) {
+      return null;
+    }
+    await _markLocalChangesPending();
+    final result = await createCommand(
+      name,
+      session.db,
+      session.config,
+      asRelationOption: true,
+      name: name,
+      forRelation: relationKey,
+      color: color,
+      identityOverride: session.identity,
+    );
+    _ref.invalidate(objectsProvider(result.spaceId));
+    return result.objectId;
+  });
+
+  /// Renames or recolors one status or tag option. Every page's property
+  /// view refreshes, since any of them may show it.
+  Future<EditRelationOfflineResult?> editRelationOption(
+    String optionId, {
+    String? name,
+    String? color,
+  }) => _runMutation(() async {
+    final session = await _ref.read(sessionProvider.future);
+    if (session == null) {
+      return null;
+    }
+    await _markLocalChangesPending();
+    final result = await editRelationOptionOffline(
+      optionId,
+      session.db,
+      session.config,
+      name: name,
+      color: color,
+      identityOverride: session.identity,
+    );
+    _ref.invalidate(objectsProvider(session.identity.spaceId));
+    _ref.invalidate(objectRelationsProvider);
+    return result;
+  });
+
+  /// Deletes one status or tag option. Pages that used it show it as
+  /// unavailable until they get a new value.
+  Future<DeleteResult?> deleteRelationOption(String optionId) => _runMutation(
+    () async {
+      final session = await _ref.read(sessionProvider.future);
+      if (session == null) {
+        return null;
+      }
+      await _markLocalChangesPending();
+      final result = await deleteOffline(optionId, session.db, session.config);
+      _ref.invalidate(objectsProvider(session.identity.spaceId));
+      _ref.invalidate(objectRelationsProvider);
+      return result;
+    },
+  );
 
   Future<void> _markLocalChangesPending() async {
     final accountId = await _ref.read(currentAccountIdProvider.future);

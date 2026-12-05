@@ -22,6 +22,7 @@ import 'package:manytype_protocol/models.dart'
     show Block_Content_Text_Style, Block_Position, RelationFormat;
 import 'package:manyui/manyui.dart';
 import 'package:manyui_hooks/manyui_hooks.dart';
+import 'package:manytype_core/manytype_core.dart' show optionColorPalette;
 
 import '../state/objects_providers.dart';
 import 'delete_object.dart';
@@ -458,13 +459,29 @@ class ObjectDetailView extends HookConsumerWidget {
                             ),
                           const SizedBox(height: 20),
                           if (schemaMeta != null)
-                            // Its own node, so a screen reader does not read
-                            // the key and format as part of the name field.
+                          // Its own node, so a screen reader does not read
+                          // the key and format as part of the name field.
+                          ...<Widget>[
                             Semantics(
                               container: true,
                               child: _SchemaSummary(meta: schemaMeta),
-                            )
-                          else ...<Widget>[
+                            ),
+                            if (isRelationObject(schemaMeta) &&
+                                const <_RelationValueKind?>[
+                                  _RelationValueKind.status,
+                                  _RelationValueKind.tag,
+                                ].contains(
+                                  _kindForFormat(
+                                    schemaMeta.details['relationFormat'],
+                                  ),
+                                )) ...<Widget>[
+                              const SizedBox(height: 24),
+                              _RelationOptionsEditor(
+                                relation: schemaMeta,
+                                spaceId: spaceId,
+                              ),
+                            ],
+                          ] else ...<Widget>[
                             for (
                               var index = 0;
                               index < bodyBlocks.length;
@@ -1585,15 +1602,12 @@ class _PropertiesPanel extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 for (var index = 0; index < values.length; index++) ...<Widget>[
-                  MPropertyRow(
-                    label: _humanizeKey(values[index].key),
-                    layout: MPropertyRowLayout.inline,
-                    value: Text(
-                      _formatRelationValue(
-                        values[index],
-                        objectLabels: objectLabels,
-                      ),
-                    ),
+                  _PropertyRow(
+                    key: ValueKey<String>('$objectId/${values[index].key}'),
+                    objectId: objectId,
+                    spaceId: spaceId,
+                    view: values[index],
+                    objectLabels: objectLabels,
                   ),
                   if (index != values.length - 1)
                     const Padding(
@@ -1619,15 +1633,19 @@ enum _RelationValueKind { text, checkbox, status, tag, date, object }
 _RelationValueKind? _kindForFormat(String? relationFormat) {
   final numberValue = double.tryParse(relationFormat ?? '');
   if (numberValue == null) return null;
-  return switch (RelationFormat.valueOf(numberValue.toInt())) {
-    RelationFormat.checkbox => _RelationValueKind.checkbox,
-    RelationFormat.status => _RelationValueKind.status,
-    RelationFormat.tag => _RelationValueKind.tag,
-    RelationFormat.date => _RelationValueKind.date,
-    RelationFormat.object => _RelationValueKind.object,
-    _ => _RelationValueKind.text,
-  };
+  final format = RelationFormat.valueOf(numberValue.toInt());
+  return format == null ? null : _kindForRelationFormat(format);
 }
+
+_RelationValueKind _kindForRelationFormat(RelationFormat format) =>
+    switch (format) {
+      RelationFormat.checkbox => _RelationValueKind.checkbox,
+      RelationFormat.status => _RelationValueKind.status,
+      RelationFormat.tag => _RelationValueKind.tag,
+      RelationFormat.date => _RelationValueKind.date,
+      RelationFormat.object => _RelationValueKind.object,
+      _ => _RelationValueKind.text,
+    };
 
 String _formatRelationValue(
   ReplayedRelationView view, {
@@ -1677,6 +1695,450 @@ String _humanizeKey(String value) {
   return '${joined[0].toUpperCase()}${joined.substring(1)}';
 }
 
+/// The value a property editor holds while it is open, one field per kind.
+class _ValueDraft {
+  final text = MController<String>('');
+  final checked = MController<bool>(false);
+  final date = MController<DateTime?>(null);
+  final objectId = MController<String?>(null);
+  final statusId = MController<String?>(null);
+  final tagIds = ValueNotifier<List<String>>(const <String>[]);
+
+  void clear() {
+    text.value = '';
+    checked.value = false;
+    date.value = null;
+    objectId.value = null;
+    statusId.value = null;
+    tagIds.value = const <String>[];
+  }
+
+  void load(ReplayedRelationView view) {
+    clear();
+    switch (view.format) {
+      case RelationFormat.checkbox:
+        checked.value = view.boolValue ?? false;
+      case RelationFormat.date:
+        final seconds = view.dateValue;
+        date.value = seconds == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
+      case RelationFormat.object:
+        objectId.value = view.objectIdValue;
+      case RelationFormat.status:
+        statusId.value = view.statusOptionId;
+      case RelationFormat.tag:
+        tagIds.value = <String>[
+          for (final option in view.tagOptions) option.optionId,
+        ];
+      default:
+        text.value = view.stringValue ?? view.stringListValue?.join(', ') ?? '';
+    }
+  }
+
+  /// Why the draft cannot be saved as [kind], or null when it can.
+  String? problem(_RelationValueKind kind) => switch (kind) {
+    _RelationValueKind.date when date.value == null => 'Choose a date.',
+    _RelationValueKind.object when objectId.value == null => 'Choose a page.',
+    _RelationValueKind.status when statusId.value == null => 'Choose a status.',
+    _RelationValueKind.tag when tagIds.value.isEmpty => 'Choose a tag.',
+    _ => null,
+  };
+
+  Future<void> save(
+    ObjectsController controller,
+    String objectId,
+    String key,
+    _RelationValueKind kind,
+  ) => controller.editRelation(
+    objectId,
+    relationKey: key,
+    stringValue: kind == _RelationValueKind.text ? text.value.trim() : null,
+    boolValue: kind == _RelationValueKind.checkbox
+        ? checked.value.toString()
+        : null,
+    objectIdValue: kind == _RelationValueKind.object
+        ? this.objectId.value
+        : null,
+    dateValue: kind == _RelationValueKind.date
+        ? (date.value!.millisecondsSinceEpoch ~/ 1000).toString()
+        : null,
+    status: kind == _RelationValueKind.status ? statusId.value : null,
+    stringListValue: kind == _RelationValueKind.tag ? tagIds.value : null,
+  );
+
+  void dispose() {
+    text.dispose();
+    checked.dispose();
+    date.dispose();
+    objectId.dispose();
+    statusId.dispose();
+    tagIds.dispose();
+  }
+}
+
+_ValueDraft _useValueDraft() {
+  final draft = useMemoized(_ValueDraft.new);
+  useEffect(() => draft.dispose, <Object?>[draft]);
+  return draft;
+}
+
+/// The input for one property value of [kind], bound to [draft]. Status and
+/// tag inputs list the options of the relation stored under [relationKey]
+/// and can add a new one.
+class _ValueInput extends HookConsumerWidget {
+  const _ValueInput({
+    required this.kind,
+    required this.draft,
+    required this.objectId,
+    required this.spaceId,
+    required this.relationKey,
+    required this.enabled,
+    this.onSubmitted,
+  });
+
+  final _RelationValueKind kind;
+  final _ValueDraft draft;
+  final String objectId;
+  final String spaceId;
+  final String relationKey;
+  final bool enabled;
+  final VoidCallback? onSubmitted;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final metas =
+        ref.watch(objectsProvider(spaceId)).valueOrNull ?? const <ObjectMeta>[];
+    final tagIds = useValueListenable(draft.tagIds);
+    switch (kind) {
+      case _RelationValueKind.checkbox:
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: MCheckbox(
+            controller: draft.checked,
+            semanticLabel: 'Property value',
+            enabled: enabled,
+          ),
+        );
+      case _RelationValueKind.object:
+        final pages = metas
+            .where((meta) => meta.id != objectId && isPageObject(meta))
+            .toList(growable: false);
+        return MSelect<String?>(
+          items: <MSelectItem<String?>>[
+            for (final page in pages)
+              MSelectItem(value: page.id, label: page.displayName),
+          ],
+          controller: draft.objectId,
+          placeholder: 'Choose a page',
+          semanticLabel: 'Property object value',
+          enabled: enabled,
+        );
+      case _RelationValueKind.date:
+        return MDateField(
+          controller: draft.date,
+          placeholder: 'YYYY-MM-DD',
+          semanticLabel: 'Property date value',
+          enabled: enabled,
+        );
+      case _RelationValueKind.status:
+      case _RelationValueKind.tag:
+        final options = relationOptionsFor(
+          metas,
+          relationKeyVariants(relationKey),
+        );
+        final status = kind == _RelationValueKind.status;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (options.isEmpty)
+              Text(
+                'No options yet',
+                style: MTheme.of(context).typography.bodySmall.copyWith(
+                  color: MTheme.of(context).colors.mutedForeground,
+                ),
+              )
+            else if (status)
+              MSelect<String?>(
+                items: <MSelectItem<String?>>[
+                  for (final option in options)
+                    MSelectItem(value: option.id, label: option.displayName),
+                ],
+                controller: draft.statusId,
+                placeholder: 'Choose a status',
+                semanticLabel: 'Property status value',
+                enabled: enabled,
+              )
+            else
+              Wrap(
+                spacing: 16,
+                runSpacing: 4,
+                children: <Widget>[
+                  for (final option in options)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        MCheckbox(
+                          key: ValueKey<String>(option.id),
+                          initialValue: tagIds.contains(option.id),
+                          semanticLabel: option.displayName,
+                          enabled: enabled,
+                          onChanged: (selected) =>
+                              draft.tagIds.value = <String>[
+                                for (final id in draft.tagIds.value)
+                                  if (id != option.id) id,
+                                if (selected) option.id,
+                              ],
+                        ),
+                        const SizedBox(width: 6),
+                        ExcludeSemantics(child: Text(option.displayName)),
+                      ],
+                    ),
+                ],
+              ),
+            const SizedBox(height: 8),
+            _NewOptionField(
+              relationKey: relationKey,
+              enabled: enabled,
+              onCreated: (id) {
+                if (status) {
+                  draft.statusId.value = id;
+                } else {
+                  draft.tagIds.value = <String>[...draft.tagIds.value, id];
+                }
+              },
+            ),
+          ],
+        );
+      case _RelationValueKind.text:
+        return MTextField(
+          controller: draft.text,
+          placeholder: 'Value',
+          semanticLabel: 'Property value',
+          enabled: enabled,
+          onSubmitted: (_) => onSubmitted?.call(),
+        );
+    }
+  }
+}
+
+/// A name field and button that add a status or tag option.
+class _NewOptionField extends HookConsumerWidget {
+  const _NewOptionField({
+    required this.relationKey,
+    required this.enabled,
+    this.onCreated,
+  });
+
+  final String relationKey;
+  final bool enabled;
+  final ValueChanged<String>? onCreated;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final name = useMController<String>('');
+    final busy = useState(false);
+    final error = useState<String?>(null);
+
+    Future<void> add() async {
+      final value = name.value.trim();
+      if (value.isEmpty || busy.value) return;
+      busy.value = true;
+      error.value = null;
+      try {
+        final id = await ref
+            .read(objectsControllerProvider)
+            .createRelationOption(relationKey: relationKey, name: value);
+        if (!context.mounted) return;
+        // Typing may have gone on while it was saved; keep anything new.
+        if (name.value.trim() == value) name.value = '';
+        if (id != null) onCreated?.call(id);
+      } catch (exception) {
+        if (context.mounted) error.value = '$exception';
+      } finally {
+        if (context.mounted) busy.value = false;
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: MTextField(
+                controller: name,
+                placeholder: 'New option',
+                semanticLabel: 'New option name',
+                enabled: enabled,
+                onSubmitted: (_) => add(),
+              ),
+            ),
+            const SizedBox(width: 8),
+            MButton(
+              size: MButtonSize.sm,
+              variant: MButtonVariant.outline,
+              onPressed: enabled && !busy.value ? add : null,
+              child: const Text('Add option'),
+            ),
+          ],
+        ),
+        if (error.value != null) ...<Widget>[
+          const SizedBox(height: 8),
+          MAlert(variant: MAlertVariant.destructive, message: error.value!),
+        ],
+      ],
+    );
+  }
+}
+
+/// One property of the page: its value, with Edit and Remove buttons, or
+/// an editor for the value while Edit is open.
+class _PropertyRow extends HookConsumerWidget {
+  const _PropertyRow({
+    super.key,
+    required this.objectId,
+    required this.spaceId,
+    required this.view,
+    required this.objectLabels,
+  });
+
+  final String objectId;
+  final String spaceId;
+  final ReplayedRelationView view;
+  final Map<String, ObjectMeta> objectLabels;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final editing = useState(false);
+    final busy = useState(false);
+    final error = useState<String?>(null);
+    final draft = _useValueDraft();
+    final label = _humanizeKey(view.key);
+    final kind = _kindForRelationFormat(view.format);
+
+    Future<void> run(Future<void> Function() action) async {
+      busy.value = true;
+      error.value = null;
+      try {
+        await action();
+        if (context.mounted) editing.value = false;
+      } catch (exception) {
+        if (context.mounted) error.value = '$exception';
+      } finally {
+        if (context.mounted) busy.value = false;
+      }
+    }
+
+    Future<void> save() async {
+      final problem = draft.problem(kind);
+      if (problem != null) {
+        error.value = problem;
+        return;
+      }
+      await run(
+        () => draft.save(
+          ref.read(objectsControllerProvider),
+          objectId,
+          view.key,
+          kind,
+        ),
+      );
+    }
+
+    if (!editing.value) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          MPropertyRow(
+            label: label,
+            layout: MPropertyRowLayout.inline,
+            value: Text(_formatRelationValue(view, objectLabels: objectLabels)),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                MIconButton(
+                  icon: MIconData.edit,
+                  label: 'Edit $label',
+                  size: MButtonSize.sm,
+                  variant: MButtonVariant.ghost,
+                  onPressed: busy.value
+                      ? null
+                      : () {
+                          draft.load(view);
+                          error.value = null;
+                          editing.value = true;
+                        },
+                ),
+                MIconButton(
+                  icon: MIconData.trash,
+                  label: 'Remove $label',
+                  size: MButtonSize.sm,
+                  variant: MButtonVariant.ghost,
+                  onPressed: busy.value
+                      ? null
+                      : () => run(
+                          () => ref
+                              .read(objectsControllerProvider)
+                              .removeRelationValue(
+                                objectId,
+                                relationKey: view.key,
+                              ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+          if (error.value != null) ...<Widget>[
+            const SizedBox(height: 8),
+            MAlert(variant: MAlertVariant.destructive, message: error.value!),
+          ],
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        MField(
+          label: label,
+          child: _ValueInput(
+            kind: kind,
+            draft: draft,
+            objectId: objectId,
+            spaceId: spaceId,
+            relationKey: view.key,
+            enabled: !busy.value,
+            onSubmitted: save,
+          ),
+        ),
+        if (error.value != null) ...<Widget>[
+          const SizedBox(height: 8),
+          MAlert(variant: MAlertVariant.destructive, message: error.value!),
+        ],
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: <Widget>[
+            MButton(
+              variant: MButtonVariant.ghost,
+              size: MButtonSize.sm,
+              onPressed: busy.value ? null : () => editing.value = false,
+              child: const Text('Cancel'),
+            ),
+            const SizedBox(width: 8),
+            MButton(
+              size: MButtonSize.sm,
+              onPressed: busy.value ? null : save,
+              child: Text(busy.value ? 'Saving...' : 'Save'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _RelationEditor extends HookConsumerWidget {
   const _RelationEditor({required this.objectId, required this.spaceId});
 
@@ -1686,14 +2148,12 @@ class _RelationEditor extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final keyController = useMController<String>('');
-    final valueController = useMController<String>('');
-    final dateController = useMController<DateTime?>(null);
+    final draft = _useValueDraft();
     final kindController = useMController<_RelationValueKind?>(
       _RelationValueKind.text,
     );
     final kind = useValueListenable(kindController) ?? _RelationValueKind.text;
-    final checked = useState(false);
-    final objectIdValue = useState<String?>(null);
+    final key = useValueListenable(keyController);
     final busy = useState(false);
     final error = useState<String?>(null);
     // A chosen relation fixes the key and the format, so only a custom
@@ -1702,19 +2162,9 @@ class _RelationEditor extends HookConsumerWidget {
     final relations =
         ref.watch(spaceRelationsProvider(spaceId)).valueOrNull ??
         const <ObjectMeta>[];
-    final objects =
-        (ref.watch(objectsProvider(spaceId)).valueOrNull ??
-                const <ObjectMeta>[])
-            .where((meta) => meta.id != objectId && isPageObject(meta))
-            .toList(growable: false);
-    final optionBacked =
-        kind == _RelationValueKind.status || kind == _RelationValueKind.tag;
 
     void pickRelation(ObjectMeta? relation) {
-      valueController.value = '';
-      dateController.value = null;
-      checked.value = false;
-      objectIdValue.value = null;
+      draft.clear();
       error.value = null;
       custom.value = relation == null;
       if (relation == null) {
@@ -1730,82 +2180,27 @@ class _RelationEditor extends HookConsumerWidget {
 
     Future<void> submit() async {
       final key = keyController.value.trim();
-      if (key.isEmpty || busy.value || optionBacked) return;
-      if (kind == _RelationValueKind.date && dateController.value == null) {
-        error.value = 'Choose a date.';
+      if (key.isEmpty || busy.value) return;
+      final problem = draft.problem(kind);
+      if (problem != null) {
+        error.value = problem;
         return;
       }
       busy.value = true;
       error.value = null;
       try {
-        await ref
-            .read(objectsControllerProvider)
-            .editRelation(
-              objectId,
-              relationKey: key,
-              stringValue: kind == _RelationValueKind.text
-                  ? valueController.value.trim()
-                  : null,
-              boolValue: kind == _RelationValueKind.checkbox
-                  ? checked.value.toString()
-                  : null,
-              objectIdValue: kind == _RelationValueKind.object
-                  ? objectIdValue.value
-                  : null,
-              dateValue: kind == _RelationValueKind.date
-                  ? (dateController.value!.millisecondsSinceEpoch ~/ 1000)
-                        .toString()
-                  : null,
-            );
-        if (context.mounted) valueController.value = '';
+        await draft.save(
+          ref.read(objectsControllerProvider),
+          objectId,
+          key,
+          kind,
+        );
+        if (context.mounted) draft.clear();
       } catch (exception) {
         if (context.mounted) error.value = '$exception';
       } finally {
         if (context.mounted) busy.value = false;
       }
-    }
-
-    Widget valueField() {
-      if (kind == _RelationValueKind.checkbox) {
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: MCheckbox(
-            initialValue: checked.value,
-            onChanged: (value) => checked.value = value,
-            semanticLabel: 'Property value',
-            enabled: !busy.value,
-          ),
-        );
-      }
-      if (kind == _RelationValueKind.object) {
-        return MSelect<String?>(
-          items: <MSelectItem<String?>>[
-            const MSelectItem(value: null, label: 'Choose a page'),
-            for (final object in objects)
-              MSelectItem(value: object.id, label: object.displayName),
-          ],
-          initialValue: null,
-          placeholder: 'Choose a page',
-          onChanged: (value) => objectIdValue.value = value,
-          semanticLabel: 'Property object value',
-          enabled: !busy.value,
-        );
-      }
-      if (kind == _RelationValueKind.date) {
-        return MDateField(
-          controller: dateController,
-          placeholder: 'YYYY-MM-DD',
-          semanticLabel: 'Property date value',
-          enabled: !busy.value,
-        );
-      }
-      return MTextField(
-        controller: valueController,
-        placeholder: 'Value',
-        semanticLabel: 'Property value',
-        enabled: !busy.value && !optionBacked,
-        onSubmitted: (_) => submit(),
-      );
     }
 
     return Column(
@@ -1887,14 +2282,18 @@ class _RelationEditor extends HookConsumerWidget {
           ),
           const SizedBox(height: 10),
         ],
-        MField(label: 'Value', child: valueField()),
-        if (optionBacked) ...<Widget>[
-          const SizedBox(height: 10),
-          const MAlert(
-            variant: MAlertVariant.neutral,
-            message: 'Status and tag values cannot be set here yet.',
+        MField(
+          label: 'Value',
+          child: _ValueInput(
+            kind: kind,
+            draft: draft,
+            objectId: objectId,
+            spaceId: spaceId,
+            relationKey: key.trim(),
+            enabled: !busy.value,
+            onSubmitted: submit,
           ),
-        ],
+        ),
         if (error.value != null) ...<Widget>[
           const SizedBox(height: 10),
           MAlert(variant: MAlertVariant.destructive, message: error.value!),
@@ -1904,10 +2303,181 @@ class _RelationEditor extends HookConsumerWidget {
           alignment: Alignment.centerRight,
           child: MButton(
             size: MButtonSize.sm,
-            onPressed: busy.value || optionBacked ? null : submit,
+            onPressed: busy.value ? null : submit,
             child: Text(busy.value ? 'Adding...' : 'Add property'),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// The status or tag options of a relation, shown on the relation's own
+/// page: rename one, change its color, remove it, or add another.
+class _RelationOptionsEditor extends ConsumerWidget {
+  const _RelationOptionsEditor({required this.relation, required this.spaceId});
+
+  final ObjectMeta relation;
+  final String spaceId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final metas =
+        ref.watch(objectsProvider(spaceId)).valueOrNull ?? const <ObjectMeta>[];
+    final keys = relationKeysOf(relation);
+    final options = relationOptionsFor(metas, keys);
+    final createKey =
+        relation.details['uniqueKey'] ?? relation.details['relationKey'] ?? '';
+    final theme = MTheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text('Options', style: theme.typography.label),
+        ),
+        const SizedBox(height: 10),
+        if (options.isEmpty)
+          Text(
+            'No options yet',
+            style: theme.typography.bodySmall.copyWith(
+              color: theme.colors.mutedForeground,
+            ),
+          ),
+        for (final option in options) ...<Widget>[
+          // Its own node, so each row reads apart from the heading.
+          Semantics(
+            container: true,
+            child: _OptionRow(key: ValueKey<String>(option.id), option: option),
+          ),
+          const SizedBox(height: 8),
+        ],
+        const SizedBox(height: 4),
+        _NewOptionField(relationKey: createKey, enabled: createKey.isNotEmpty),
+      ],
+    );
+  }
+}
+
+String _colorLabel(String color) => color == 'default'
+    ? 'No color'
+    : '${color[0].toUpperCase()}${color.substring(1)}';
+
+class _OptionRow extends HookConsumerWidget {
+  const _OptionRow({super.key, required this.option});
+
+  final ObjectMeta option;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final name = useMController<String>(option.displayName);
+    final focusNode = useFocusNode();
+    final busy = useState(false);
+    final error = useState<String?>(null);
+    final color =
+        option.details['color'] ?? option.details['relationOptionColor'];
+
+    Future<void> run(Future<void> Function() action) async {
+      busy.value = true;
+      error.value = null;
+      try {
+        await action();
+      } catch (exception) {
+        if (context.mounted) error.value = '$exception';
+      } finally {
+        if (context.mounted) busy.value = false;
+      }
+    }
+
+    Future<void> rename() async {
+      final value = name.value.trim();
+      if (value.isEmpty || value == option.displayName || busy.value) return;
+      await run(
+        () => ref
+            .read(objectsControllerProvider)
+            .editRelationOption(option.id, name: value),
+      );
+    }
+
+    final latestRename = useRef(rename);
+    latestRename.value = rename;
+    useEffect(() {
+      void renameOnBlur() {
+        if (!focusNode.hasFocus) unawaited(latestRename.value());
+      }
+
+      focusNode.addListener(renameOnBlur);
+      return () => focusNode.removeListener(renameOnBlur);
+    }, <Object?>[focusNode]);
+
+    Future<void> remove() async {
+      final confirmed = await showMConfirmDialog(
+        context,
+        title: 'Remove "${option.displayName}"?',
+        message: 'Pages that use it show it as unavailable.',
+        confirmLabel: 'Remove',
+        confirmVariant: MButtonVariant.destructive,
+      );
+      if (!confirmed) return;
+      await run(
+        () =>
+            ref.read(objectsControllerProvider).deleteRelationOption(option.id),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              flex: 3,
+              child: MTextField(
+                controller: name,
+                focusNode: focusNode,
+                semanticLabel: 'Option name',
+                enabled: !busy.value,
+                onSubmitted: (_) => rename(),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 2,
+              child: MSelect<String>(
+                items: <MSelectItem<String>>[
+                  for (final value in optionColorPalette)
+                    MSelectItem(value: value, label: _colorLabel(value)),
+                ],
+                initialValue: optionColorPalette.contains(color) ? color : null,
+                placeholder: 'Color',
+                semanticLabel: 'Color of ${option.displayName}',
+                enabled: !busy.value,
+                onChanged: (value) {
+                  if (value == null || value == color) return;
+                  unawaited(
+                    run(
+                      () => ref
+                          .read(objectsControllerProvider)
+                          .editRelationOption(option.id, color: value),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(width: 4),
+            MIconButton(
+              icon: MIconData.trash,
+              label: 'Remove ${option.displayName}',
+              size: MButtonSize.sm,
+              variant: MButtonVariant.ghost,
+              onPressed: busy.value ? null : remove,
+            ),
+          ],
+        ),
+        if (error.value != null) ...<Widget>[
+          const SizedBox(height: 8),
+          MAlert(variant: MAlertVariant.destructive, message: error.value!),
+        ],
       ],
     );
   }
