@@ -986,6 +986,88 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('code blocks keep Enter for new lines and dividers take '
+      'keyboard focus', (tester) async {
+    insertGate = Completer<void>()..complete();
+    blocksById['a'] = <ReplayedBlockView>[
+      title('Page A'),
+      para('code', 'print(1)', style: Block_Content_Text_Style.Code),
+      const ReplayedBlockView(
+        id: 'div',
+        style: Block_Content_Text_Style.Paragraph,
+        text: '',
+        isDivider: true,
+      ),
+    ];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    final code = tester.widget<EditableText>(fieldLabelled('Code'));
+    expect(
+      code.style.fontFamily,
+      MTheme.of(
+        tester.element(fieldLabelled('Code')),
+      ).typography.code.fontFamily,
+    );
+    await tester.tap(fieldLabelled('Code'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(inserts, isEmpty);
+    // Ctrl+Enter leaves the code block for a new one below.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['text:', 'at:Bottom:code']);
+
+    // The divider is one focusable line; Backspace removes it.
+    inserts.clear();
+    final line = find.descendant(
+      of: find.bySemanticsLabel('Divider'),
+      matching: find.byType(MDivider),
+    );
+    expect(tester.getSize(line).width, greaterThan(100));
+    await tester.tap(find.bySemanticsLabel('Divider'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['removed:a/div']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the composer adds a divider without asking for text', (
+    tester,
+  ) async {
+    insertGate = Completer<void>()..complete();
+    blocksById['a'] = <ReplayedBlockView>[title('Page A'), para('p', 'One')];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    await tester.tap(find.text('Add block'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(MSelect<NewBlockKind>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(MSelect<NewBlockKind>));
+    await tester.pumpAndSettle();
+    // The menu scrolls; Divider is last.
+    await tester.ensureVisible(find.text('Divider').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Divider').last);
+    await tester.pumpAndSettle();
+    expect(fieldLabelled('New block text'), findsNothing);
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['divider:', 'at:Bottom:p']);
+    // The composer opens on text again after a divider.
+    await tester.tap(find.text('Add block'));
+    await tester.pumpAndSettle();
+    expect(fieldLabelled('New block text'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test('hiddenBlockIds hides everything inside a collapsed toggle', () {
     final blocks = <ReplayedBlockView>[
       para('t', 'T', style: Block_Content_Text_Style.Toggle),

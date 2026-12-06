@@ -1349,9 +1349,14 @@ class _DividerBlock extends HookWidget {
             onTap: focusNode.requestFocus,
             child: MFocusRing(
               focused: focused.value,
+              // Stretched: under Center the line has no width to draw.
               child: const SizedBox(
                 height: 42,
-                child: Center(child: MDivider()),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[MDivider()],
+                ),
               ),
             ),
           ),
@@ -1416,6 +1421,8 @@ class _AddBlockComposer extends HookConsumerWidget {
         if (!context.mounted) return;
         controller.value = '';
         expanded.value = false;
+        // Dividers rarely come in a row; open on text next time.
+        if (divider) kind.value = NewBlockKind.text;
       } catch (exception) {
         if (context.mounted) error.value = '$exception';
       } finally {

@@ -368,6 +368,8 @@ const editorBlockKinds = <NewBlockKind>[
   NewBlockKind.toggle,
   NewBlockKind.quote,
   NewBlockKind.callout,
+  NewBlockKind.code,
+  NewBlockKind.divider,
 ];
 
 /// Object mutations. Create is fully offline (signed changes persisted to
