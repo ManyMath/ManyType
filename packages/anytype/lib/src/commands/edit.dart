@@ -5,6 +5,12 @@ import 'dart:typed_data';
 import 'package:fixnum/fixnum.dart';
 import 'package:manytype_core/manytype_core.dart';
 import 'package:manytype_protocol/changes.dart' as changes_proto;
+import 'package:manytype_protocol/events.dart'
+    show
+        Event_Block_Set_Text,
+        Event_Block_Set_Text_Marks,
+        Event_Block_Set_Text_TextValue,
+        Event_Message;
 import 'package:manytype_protocol/models.dart';
 import 'package:manytype_protocol/manytype_protocol.dart'
     show RawTreeChange, TreeChange;
@@ -643,50 +649,39 @@ Future<EditOfflineResult> editOffline(
   String? setText,
   bool? setChecked,
   Block_Content_Text_Style? setStyle,
+  Identity? identityOverride,
 }) async {
-  final changes = await db.getChangesForObject(objectId);
-  if (changes.isEmpty) {
-    throw StateError('Object not found locally: run `manytype sync` first');
-  }
-
-  final currentHeads = await db.getObjectHeads(objectId);
-  if (currentHeads.isEmpty) {
-    throw StateError('No heads found for object $objectId');
-  }
-
-  String? snapshotBaseId;
-  for (final c in changes) {
-    final parents = jsonDecode(c.parentHeads) as List;
-    if (parents.isEmpty) {
-      snapshotBaseId = c.id;
-      break;
-    }
-  }
-  if (snapshotBaseId == null) {
-    throw StateError('Could not find root change for object $objectId');
-  }
-
-  final identity = await Identity.fromMnemonic(config.mnemonic);
-  final spaceId = identity.spaceId;
-  final allObjects = await db.getObjectsBySpace(spaceId);
-  final fallbackAclHeadId = await findAclRootId(db, allObjects, spaceId);
-
-  final accountPrivRaw = Uint8List(64)
-    ..setRange(0, 32, identity.accountSeed)
-    ..setRange(32, 64, identity.accountKeyPair.publicKey);
-  final spaceKey = await deriveSpaceKey(accountPrivRaw);
-  final treeKey = await deriveTreeKey(spaceKey, objectId);
-  final treeWriteMetadata = resolveTreeWriteMetadata(
-    changes,
-    currentHeads,
-    fallbackAclHeadId: fallbackAclHeadId,
-    fallbackSnapshotBaseId: snapshotBaseId,
+  final write = await _ObjectWrite.open(
+    objectId,
+    db,
+    config,
+    identityOverride: identityOverride,
   );
 
   final Uint8List eventBytes;
   final String description;
   if (setText != null) {
-    eventBytes = buildBlockSetTextEvent(blockId, setText);
+    // A body block's marks (links, bold and so on) are ranges over its
+    // text, so they move with the edit instead of going stale.
+    final current = blockId == 'title' ? null : (await write.blocks())[blockId];
+    final marks = current != null && current.hasText()
+        ? current.text.marks.marks
+        : const <Block_Content_Text_Mark>[];
+    eventBytes = marks.isEmpty
+        ? buildBlockSetTextEvent(blockId, setText)
+        : (Event_Message()
+                ..blockSetText = (Event_Block_Set_Text()
+                  ..id = blockId
+                  ..text = (Event_Block_Set_Text_TextValue()..value = setText)
+                  ..marks = (Event_Block_Set_Text_Marks()
+                    ..value = Block_Content_Text_Marks(
+                      marks: adjustMarksForTextEdit(
+                        current!.text.text,
+                        setText,
+                        marks,
+                      ),
+                    ))))
+              .writeToBuffer();
     description = blockId == 'title' ? 'rename' : 'set-text';
   } else if (setChecked != null) {
     eventBytes = buildBlockSetCheckedEvent(blockId, setChecked);
@@ -698,7 +693,7 @@ Future<EditOfflineResult> editOffline(
     throw StateError('editOffline requires setText, setChecked, or setStyle');
   }
 
-  final updateContents = <changes_proto.Change_Content>[
+  final changeId = await write.write([
     if (blockId == 'title' && setText != null)
       changes_proto.Change_Content(
         detailsSet: changes_proto.Change_DetailsSet(
@@ -709,30 +704,181 @@ Future<EditOfflineResult> editOffline(
     changes_proto.Change_Content(
       blockUpdate: changes_proto.Change_BlockUpdate(events: [eventBytes]),
     ),
-  ];
-  final updateData = marshalChangeContent(updateContents);
-
-  final updateTreeChange = await buildTreeChange(
-    currentHeads: currentHeads,
-    aclHeadId: treeWriteMetadata.aclHeadId,
-    snapshotBaseId: treeWriteMetadata.snapshotBaseId,
-    changesData: await aesGcmEncrypt(treeKey, updateData),
-    identityPrivateKey: identity.accountSeed,
-    readKeyId: treeWriteMetadata.readKeyId,
-  );
-
-  await db.insertChange(
-    updateTreeChange.id,
-    objectId,
-    updateTreeChange.rawChange,
-    jsonEncode(currentHeads),
-  );
+  ]);
 
   return EditOfflineResult(
     objectId: objectId,
     blockId: blockId,
-    changeId: updateTreeChange.id,
+    changeId: changeId,
     description: description,
+  );
+}
+
+/// [marks] moved to fit [newText] after an edit of [oldText].
+///
+/// The edit is taken as one replaced run: the text both share at the start
+/// and at the end is unchanged. A mark before the run keeps its place, one
+/// after it shifts by the change in length, and one around it grows or
+/// shrinks with it. Text typed right at a mark's start or end is left
+/// outside the mark. Marks the edit removes entirely are dropped.
+List<Block_Content_Text_Mark> adjustMarksForTextEdit(
+  String oldText,
+  String newText,
+  Iterable<Block_Content_Text_Mark> marks,
+) {
+  final shortest = min(oldText.length, newText.length);
+  var prefix = 0;
+  while (prefix < shortest &&
+      oldText.codeUnitAt(prefix) == newText.codeUnitAt(prefix)) {
+    prefix++;
+  }
+  var suffix = 0;
+  while (suffix < shortest - prefix &&
+      oldText.codeUnitAt(oldText.length - 1 - suffix) ==
+          newText.codeUnitAt(newText.length - 1 - suffix)) {
+    suffix++;
+  }
+  final oldEnd = oldText.length - suffix;
+  final delta = newText.length - oldText.length;
+
+  int moveStart(int at) => at >= oldEnd
+      ? at + delta
+      : at <= prefix
+      ? at
+      : oldEnd + delta;
+  int moveEnd(int at) => at <= prefix
+      ? at
+      : at >= oldEnd
+      ? at + delta
+      : prefix;
+
+  return <Block_Content_Text_Mark>[
+    for (final mark in marks)
+      if (moveStart(mark.range.from) < moveEnd(mark.range.to))
+        mark.deepCopy()
+          ..range = Range(
+            from: moveStart(mark.range.from),
+            to: moveEnd(mark.range.to),
+          ),
+  ];
+}
+
+/// Link addresses ManyType writes and opens. Anything else, such as a
+/// `javascript:` address, is refused.
+bool isAllowedLinkAddress(String url) {
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null) return false;
+  return switch (uri.scheme.toLowerCase()) {
+    'http' || 'https' => uri.host.isNotEmpty,
+    'mailto' => uri.path.isNotEmpty,
+    _ => false,
+  };
+}
+
+/// What a person typed as a link address, made into one ManyType accepts,
+/// or null when it cannot be.
+///
+/// A bare domain or path (`example.org/guide`) becomes an https address and
+/// a bare email address becomes a mailto one. An https or http prefix typed
+/// twice, as when a full address is pasted after a pre-filled `https://`,
+/// counts once. Any other scheme (`javascript:`, `file:`, `data:`) is
+/// refused, as is anything [isAllowedLinkAddress] refuses.
+String? normalizeLinkAddress(String input) {
+  var address = input.trim();
+  if (address.isEmpty) return null;
+  final doubled = RegExp(
+    r'^https?://(?=https?://|mailto:)',
+    caseSensitive: false,
+  );
+  address = address.replaceFirst(doubled, '');
+  final scheme = RegExp(
+    r'^([a-z][a-z0-9+.-]*):(.?)',
+    caseSensitive: false,
+  ).firstMatch(address);
+  // "example.org:8080" and "localhost:3000" are hosts with a port.
+  final hasScheme =
+      scheme != null &&
+      !scheme.group(1)!.contains('.') &&
+      !RegExp(r'^[0-9]$').hasMatch(scheme.group(2)!);
+  if (!hasScheme) {
+    address = address.contains('@') && !address.contains('/')
+        ? 'mailto:$address'
+        : 'https://$address';
+  }
+  return isAllowedLinkAddress(address) ? address : null;
+}
+
+/// Links characters [start] to [end] of block [blockId] to [url], or with
+/// a null [url] removes any link over that run, with a signed BlockUpdate
+/// that sets the block's marks. Other marks are kept, and links that
+/// overlap the run are replaced. Offline like [editOffline]. Only http,
+/// https and mailto addresses are accepted.
+Future<EditOfflineResult> setBlockLinkOffline(
+  String objectId,
+  ManytypeDatabase db,
+  CliConfig config, {
+  required String blockId,
+  required int start,
+  required int end,
+  String? url,
+  Identity? identityOverride,
+}) async {
+  if (start < 0 || end <= start) {
+    throw ArgumentError('The link needs a run of text: $start to $end');
+  }
+  final address = url?.trim();
+  if (address != null && !isAllowedLinkAddress(address)) {
+    throw ArgumentError.value(
+      url,
+      'url',
+      'is not an http, https or mailto address',
+    );
+  }
+  final write = await _ObjectWrite.open(
+    objectId,
+    db,
+    config,
+    identityOverride: identityOverride,
+  );
+  final block = (await write.blocks())[blockId];
+  if (block == null ||
+      !block.hasText() ||
+      _scaffoldBlockIds.contains(blockId)) {
+    throw ArgumentError.value(blockId, 'blockId', 'is not a text block here');
+  }
+  if (end > block.text.text.length) {
+    throw ArgumentError('The link runs past the end of the text');
+  }
+  final marks = <Block_Content_Text_Mark>[
+    for (final mark in block.text.marks.marks)
+      if (mark.type != Block_Content_Text_Mark_Type.Link ||
+          mark.range.to <= start ||
+          mark.range.from >= end)
+        mark,
+    if (address != null)
+      Block_Content_Text_Mark(
+        range: Range(from: start, to: end),
+        type: Block_Content_Text_Mark_Type.Link,
+        param: address,
+      ),
+  ];
+  final event = Event_Message()
+    ..blockSetText = (Event_Block_Set_Text()
+      ..id = blockId
+      ..marks = (Event_Block_Set_Text_Marks()
+        ..value = Block_Content_Text_Marks(marks: marks)));
+  final changeId = await write.write([
+    changes_proto.Change_Content(
+      blockUpdate: changes_proto.Change_BlockUpdate(
+        events: [event.writeToBuffer()],
+      ),
+    ),
+  ]);
+  return EditOfflineResult(
+    objectId: objectId,
+    blockId: blockId,
+    changeId: changeId,
+    description: address == null ? 'unlink' : 'link',
   );
 }
 

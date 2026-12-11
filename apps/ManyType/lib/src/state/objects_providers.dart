@@ -588,12 +588,43 @@ class ObjectsController {
       setText: setText,
       setChecked: setChecked,
       setStyle: setStyle,
+      identityOverride: session.identity,
     );
     _ref.invalidate(objectBlocksProvider(objectId));
     _ref.invalidate(objectDetailProvider(objectId));
     if (blockId == 'title') {
       _ref.invalidate(objectsProvider(session.identity.spaceId));
     }
+    return result;
+  });
+
+  /// Links characters [start] to [end] of one block to [url], or with a
+  /// null [url] removes the link there, via `setBlockLinkOffline`. Returns
+  /// null when no session is open.
+  Future<EditOfflineResult?> setBlockLink(
+    String objectId, {
+    required String blockId,
+    required int start,
+    required int end,
+    String? url,
+  }) => _runMutation(() async {
+    final session = await _ref.read(sessionProvider.future);
+    if (session == null) {
+      return null;
+    }
+    await _markLocalChangesPending();
+    final result = await setBlockLinkOffline(
+      objectId,
+      session.db,
+      session.config,
+      blockId: blockId,
+      start: start,
+      end: end,
+      url: url,
+      identityOverride: session.identity,
+    );
+    _ref.invalidate(objectBlocksProvider(objectId));
+    _ref.invalidate(objectDetailProvider(objectId));
     return result;
   });
 

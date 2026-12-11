@@ -13,6 +13,7 @@ import 'package:manytype_protocol/models.dart'
     show Block_Content_Text_Style, Block_Position, RelationFormat;
 import 'package:manyui/manyui.dart';
 
+import 'package:manytype/src/home/link_opener.dart';
 import 'package:manytype/src/home/object_detail.dart';
 import 'package:manytype/src/state/objects_providers.dart';
 import 'package:manytype/src/state/sync_controller.dart';
@@ -24,6 +25,7 @@ void main() {
   late List<String> saves;
   late Completer<void> insertGate;
   late List<String> inserts;
+  late List<String> opened;
   late List<ObjectMeta> objects;
   late ReplayedObjectRelations? relations;
   late ProviderContainer container;
@@ -38,6 +40,7 @@ void main() {
     saves = <String>[];
     insertGate = Completer<void>();
     inserts = <String>[];
+    opened = <String>[];
     objects = <ObjectMeta>[];
     relations = null;
     container = ProviderContainer(
@@ -50,6 +53,10 @@ void main() {
           ),
         ),
         objectsProvider.overrideWith((ref, spaceId) async => objects),
+        linkOpenerProvider.overrideWithValue((url) async {
+          opened.add(url);
+          return true;
+        }),
         objectRelationsProvider.overrideWith(
           (ref, objectId) async => relations,
         ),
@@ -701,12 +708,14 @@ void main() {
     Block_Content_Text_Style style = Block_Content_Text_Style.Paragraph,
     String? parentId,
     int depth = 0,
+    List<ReplayedLink> links = const <ReplayedLink>[],
   }) => ReplayedBlockView(
     id: id,
     style: style,
     text: text,
     parentId: parentId,
     depth: depth,
+    links: links,
   );
 
   Finder fieldLabelled(String label) => find.descendant(
@@ -1068,6 +1077,107 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a link in block text opens and can be removed', (tester) async {
+    insertGate = Completer<void>()..complete();
+    blocksById['a'] = <ReplayedBlockView>[
+      title('Page A'),
+      para(
+        'p',
+        'Read the docs',
+        links: const <ReplayedLink>[
+          ReplayedLink(start: 9, end: 13, url: 'https://example.org/docs'),
+        ],
+      ),
+    ];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    await tester.tap(find.text('Open docs'));
+    await tester.pumpAndSettle();
+    expect(opened, <String>['https://example.org/docs']);
+
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is MIconButton && w.label == 'Remove link from docs',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['link:p:9-13=null']);
+  });
+
+  testWidgets('Ctrl+K links the selected text to a web address', (
+    tester,
+  ) async {
+    insertGate = Completer<void>()..complete();
+    blocksById['a'] = <ReplayedBlockView>[
+      title('Page A'),
+      para('p', 'Read the docs'),
+    ];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    Finder linkButton() => find.byWidgetPredicate(
+      (w) => w is MIconButton && w.label == 'Link selected text',
+    );
+    final field = find
+        .descendant(
+          of: find.byType(MTextField),
+          matching: find.byType(EditableText),
+        )
+        .at(1);
+    await tester.tap(field);
+    await tester.pump();
+    // Nothing selected yet, so there is nothing to link.
+    expect(linkButton(), findsNothing);
+    tester.state<EditableTextState>(field).widget.controller.selection =
+        const TextSelection(baseOffset: 9, extentOffset: 13);
+    await tester.pump();
+    expect(linkButton(), findsOneWidget);
+
+    Future<void> linkWith(String address) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('Link "docs"'), findsOneWidget);
+      await tester.enterText(fieldLabelled('Address'), address);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> reselect() async {
+      await tester.tap(field);
+      await tester.pump();
+      tester.state<EditableTextState>(field).widget.controller.selection =
+          const TextSelection(baseOffset: 9, extentOffset: 13);
+      await tester.pump();
+    }
+
+    // A script address is refused before anything is written.
+    await linkWith('javascript:alert(1)');
+    expect(inserts, isEmpty);
+    expect(
+      find.text(
+        'Could not link that address. Use a web address such as '
+        'example.org or an email address.',
+      ),
+      findsOneWidget,
+    );
+
+    await reselect();
+    await linkWith('https://example.org/docs');
+    expect(inserts, <String>['link:p:9-13=https://example.org/docs']);
+
+    // A bare domain, typed over the pre-filled prefix, becomes https.
+    inserts.clear();
+    await reselect();
+    await linkWith('example.org/docs');
+    expect(inserts, <String>['link:p:9-13=https://example.org/docs']);
+    expect(tester.takeException(), isNull);
+  });
+
   test('hiddenBlockIds hides everything inside a collapsed toggle', () {
     final blocks = <ReplayedBlockView>[
       para('t', 'T', style: Block_Content_Text_Style.Toggle),
@@ -1221,6 +1331,18 @@ class _GatedObjectsController extends ObjectsController {
     blocks.insert(position == Block_Position.Top ? target : target + 1, moving);
     _container.invalidate(objectBlocksProvider(objectId));
     return MoveBlockResult(objectId: objectId, blockId: blockId, changeId: 'c');
+  }
+
+  @override
+  Future<EditOfflineResult?> setBlockLink(
+    String objectId, {
+    required String blockId,
+    required int start,
+    required int end,
+    String? url,
+  }) async {
+    _inserts.add('link:$blockId:$start-$end=$url');
+    return null;
   }
 
   @override

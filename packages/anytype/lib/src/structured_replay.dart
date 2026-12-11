@@ -76,6 +76,7 @@ class ReplayedBlockView {
     this.parentId,
     this.depth = 0,
     this.isDivider = false,
+    this.links = const <ReplayedLink>[],
   });
 
   final String id;
@@ -94,6 +95,41 @@ class ReplayedBlockView {
 
   /// A divider block. It has no text; [style] is Paragraph and [text] empty.
   final bool isDivider;
+
+  /// The links in [text], from its Link marks, in text order.
+  final List<ReplayedLink> links;
+}
+
+/// A run of a text block's characters, [start] to [end] (UTF-16 offsets,
+/// end exclusive), that links to [url].
+class ReplayedLink {
+  const ReplayedLink({
+    required this.start,
+    required this.end,
+    required this.url,
+  });
+
+  final int start;
+  final int end;
+  final String url;
+}
+
+/// The Link marks of [text] as [ReplayedLink]s, clamped to the text and in
+/// order. Marks with no address or an empty range are left out.
+List<ReplayedLink> linksOf(Block_Content_Text text) {
+  final length = text.text.length;
+  final links = <ReplayedLink>[
+    for (final mark in text.marks.marks)
+      if (mark.type == Block_Content_Text_Mark_Type.Link &&
+          mark.param.isNotEmpty &&
+          mark.range.from.clamp(0, length) < mark.range.to.clamp(0, length))
+        ReplayedLink(
+          start: mark.range.from.clamp(0, length),
+          end: mark.range.to.clamp(0, length),
+          url: mark.param,
+        ),
+  ]..sort((a, b) => a.start.compareTo(b.start));
+  return links;
 }
 
 /// Structured replay of one object: the object's kind plus its ordered,
@@ -193,6 +229,7 @@ List<ReplayedBlockView> orderedContentBlocks(
               : null,
           parentId: parentId,
           depth: depth,
+          links: linksOf(block.text),
         )
       : ReplayedBlockView(
           id: block.id,

@@ -16,8 +16,10 @@ import 'package:anytype/anytype.dart'
         NewBlockKind,
         ObjectMeta,
         ReplayedBlockView,
+        ReplayedLink,
         ReplayedRelationView,
-        newBlockId;
+        newBlockId,
+        normalizeLinkAddress;
 import 'package:manytype_protocol/models.dart'
     show Block_Content_Text_Style, Block_Position, RelationFormat;
 import 'package:manyui/manyui.dart';
@@ -25,7 +27,9 @@ import 'package:manyui_hooks/manyui_hooks.dart';
 import 'package:manytype_core/manytype_core.dart' show optionColorPalette;
 
 import '../state/objects_providers.dart';
+import '../accounts/edit_account_field.dart';
 import 'delete_object.dart';
+import 'link_opener.dart';
 
 enum _EditorSaveState { idle, saving, saved, failed }
 
@@ -66,6 +70,8 @@ class ObjectDetailView extends HookConsumerWidget {
     final saveBlockText = ref.watch(objectBlockTextSaverProvider);
     final saveState = useState(_EditorSaveState.idle);
     final saveError = useState<String?>(null);
+    // A link that was refused or would not open. Cleared by the next write.
+    final linkProblem = useState<String?>(null);
     final pendingSaveCount = useRef(0);
     final latestSaveRequest = useRef(0);
     final expandedToggles = useState<Set<String>>(const <String>{});
@@ -85,6 +91,7 @@ class ObjectDetailView extends HookConsumerWidget {
       pendingSaveCount.value++;
       saveState.value = _EditorSaveState.saving;
       saveError.value = null;
+      linkProblem.value = null;
       try {
         await write();
         if (context.mounted && request == latestSaveRequest.value) {
@@ -144,6 +151,39 @@ class ObjectDetailView extends HookConsumerWidget {
               position: position,
             ),
       );
+    }
+
+    Future<void> setLink(
+      ReplayedBlockView block,
+      int start,
+      int end,
+      String? url,
+    ) async {
+      final address = url == null ? null : normalizeLinkAddress(url);
+      if (url != null && address == null) {
+        linkProblem.value =
+            'Could not link that address. Use a web address such as '
+            'example.org or an email address.';
+        return;
+      }
+      await tracked(
+        () => ref
+            .read(objectsControllerProvider)
+            .setBlockLink(
+              objectId,
+              blockId: block.id,
+              start: start,
+              end: end,
+              url: address,
+            ),
+      );
+    }
+
+    Future<void> openLink(String url) async {
+      final opened = await ref.read(linkOpenerProvider)(url);
+      if (context.mounted) {
+        linkProblem.value = opened ? null : 'Could not open $url';
+      }
     }
 
     /// Adds a block and puts the caret at its start. The block shows at
@@ -226,6 +266,14 @@ class ObjectDetailView extends HookConsumerWidget {
             child: MAlert(
               variant: MAlertVariant.destructive,
               message: 'Could not save the latest change: ${saveError.value}',
+            ),
+          ),
+        if (linkProblem.value != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: MAlert(
+              variant: MAlertVariant.destructive,
+              message: linkProblem.value!,
             ),
           ),
         Expanded(
@@ -378,6 +426,8 @@ class ObjectDetailView extends HookConsumerWidget {
                         onSaveText: saveText,
                         onSaveChecked: saveChecked,
                         onEnter: onEnter,
+                        onLink: setLink,
+                        onOpenLink: openLink,
                         controls: controls,
                         expanded: isToggle ? expanded : null,
                         onToggleExpanded: isToggle
@@ -844,11 +894,23 @@ class _BlockControlCallbacks {
     required this.onRemove,
     this.onMoveUp,
     this.onMoveDown,
+    this.onAddLink,
   });
 
   final Future<void> Function() onRemove;
   final Future<void> Function()? onMoveUp;
   final Future<void> Function()? onMoveDown;
+
+  /// Links the selected text. Null for blocks without text.
+  final Future<void> Function()? onAddLink;
+
+  _BlockControlCallbacks withAddLink(Future<void> Function() onAddLink) =>
+      _BlockControlCallbacks(
+        onRemove: onRemove,
+        onMoveUp: onMoveUp,
+        onMoveDown: onMoveDown,
+        onAddLink: onAddLink,
+      );
 
   /// Ctrl+Shift+Up/Down (Cmd+Shift on macOS) moves the block.
   KeyEventResult handleMoveKey(KeyEvent event) {
@@ -931,6 +993,12 @@ class _BlockFrame extends HookWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
+                      if (controls.onAddLink != null)
+                        button(
+                          MIconData.link,
+                          'Link selected text',
+                          run(controls.onAddLink),
+                        ),
                       button(
                         MIconData.arrowUp,
                         'Move block up',
@@ -995,6 +1063,8 @@ class _EditableBlock extends HookWidget {
     this.titleSemanticLabel,
     this.number,
     this.onEnter,
+    this.onLink,
+    this.onOpenLink,
     this.controls,
     this.expanded,
     this.onToggleExpanded,
@@ -1012,6 +1082,16 @@ class _EditableBlock extends HookWidget {
   /// Enter without Shift: the text before and after the caret. Null for
   /// fields where Enter only saves.
   final _OnEnter? onEnter;
+
+  /// Links (or with a null address unlinks) characters start to end.
+  final Future<void> Function(
+    ReplayedBlockView block,
+    int start,
+    int end,
+    String? url,
+  )?
+  onLink;
+  final Future<void> Function(String url)? onOpenLink;
   final _BlockControlCallbacks? controls;
 
   /// Non-null for a toggle: whether its contents are shown.
@@ -1091,8 +1171,62 @@ class _EditableBlock extends HookWidget {
       return KeyEventResult.handled;
     }
 
+    // The field's latest selection while it had focus, kept after it loses
+    // focus so the link button, which takes the pointer, still knows it.
+    final lastSelection = useState<TextSelection?>(null);
+    TextSelection? selectedRun() {
+      final run = lastSelection.value;
+      if (run == null ||
+          !run.isValid ||
+          run.isCollapsed ||
+          run.end > controller.value.length) {
+        return null;
+      }
+      return run;
+    }
+
+    useEffect(() {
+      TextEditingController? watched;
+      void remember() {
+        final selection = watched?.selection;
+        if (focusNode.hasFocus && selection != null) {
+          lastSelection.value = selection;
+        }
+      }
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        watched = _editableOf(focusNode)?.widget.controller;
+        watched?.addListener(remember);
+      });
+      return () => watched?.removeListener(remember);
+    }, <Object?>[focusNode]);
+
+    Future<void> addLink() async {
+      final onLink = this.onLink;
+      final run = selectedRun();
+      if (onLink == null || run == null) return;
+      final url = await promptEditAccountField(
+        context,
+        title: 'Link "${controller.value.substring(run.start, run.end)}"',
+        label: 'Address',
+        initialValue: 'https://',
+      );
+      if (url == null || !context.mounted) return;
+      // The link's place is counted in the saved text.
+      await commit();
+      await onLink(block, run.start, run.end, url);
+    }
+
     focusNode.onKeyEvent = (node, event) {
       if (event is! KeyDownEvent) return KeyEventResult.ignored;
+      final keyboard = HardwareKeyboard.instance;
+      if (event.logicalKey == LogicalKeyboardKey.keyK &&
+          (keyboard.isControlPressed || keyboard.isMetaPressed) &&
+          this.onLink != null &&
+          !title) {
+        unawaited(addLink());
+        return KeyEventResult.handled;
+      }
       if (event.logicalKey == LogicalKeyboardKey.enter ||
           event.logicalKey == LogicalKeyboardKey.numpadEnter) {
         return handleEnter(node);
@@ -1198,15 +1332,31 @@ class _EditableBlock extends HookWidget {
     );
 
     if (title) return field;
-    final content = _styledBlock(
-      theme,
-      field,
-      checkedController,
-      toggleChecked,
-    );
+    final styled = _styledBlock(theme, field, checkedController, toggleChecked);
+    final onLink = this.onLink;
+    final content = block.links.isEmpty
+        ? styled
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              styled,
+              _BlockLinks(
+                block: block,
+                onOpen: onOpenLink,
+                onRemove: onLink == null
+                    ? null
+                    : (link) => onLink(block, link.start, link.end, null),
+              ),
+            ],
+          );
     final controls = this.controls;
     if (controls == null) return content;
-    return _BlockFrame(controls: controls, child: content);
+    return _BlockFrame(
+      controls: onLink == null || selectedRun() == null
+          ? controls
+          : controls.withAddLink(addLink),
+      child: content,
+    );
   }
 
   Widget _styledBlock(
@@ -1294,6 +1444,69 @@ class _EditableBlock extends HookWidget {
       );
     }
     return field;
+  }
+}
+
+/// The links in a block's text, each one a button that opens it and a
+/// button that removes it.
+class _BlockLinks extends StatelessWidget {
+  const _BlockLinks({required this.block, this.onOpen, this.onRemove});
+
+  final ReplayedBlockView block;
+  final Future<void> Function(String url)? onOpen;
+  final Future<void> Function(ReplayedLink link)? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = MTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 8, top: 2),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        children: <Widget>[
+          for (final link in block.links)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                MButton(
+                  variant: MButtonVariant.ghost,
+                  size: MButtonSize.xs,
+                  onPressed: onOpen == null ? null : () => onOpen!(link.url),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      MIcon(
+                        MIconData.link,
+                        size: 14,
+                        excludeFromSemantics: true,
+                        color: theme.colors.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Open ${block.text.substring(link.start, link.end)}',
+                        style: theme.typography.bodySmall.copyWith(
+                          color: theme.colors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (onRemove != null)
+                  MIconButton(
+                    icon: MIconData.close,
+                    label:
+                        'Remove link from '
+                        '${block.text.substring(link.start, link.end)}',
+                    size: MButtonSize.xs,
+                    variant: MButtonVariant.ghost,
+                    onPressed: () => onRemove!(link),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
   }
 }
 
