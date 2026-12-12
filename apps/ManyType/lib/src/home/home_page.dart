@@ -16,6 +16,7 @@ import 'account_page.dart';
 import 'new_object_dialog.dart';
 import 'object_detail.dart';
 import 'sync_dialog.dart';
+import '../branding.dart';
 import '../failure.dart';
 
 final objectSearchQueryProvider = StateProvider<String>((ref) => '');
@@ -48,7 +49,6 @@ class HomePage extends HookConsumerWidget {
     final pageMaximized = useState(false);
     final paneSizes = useMController<List<double>>(const <double>[0.36, 0.64]);
     final windowWidth = MediaQuery.sizeOf(context).width;
-    final compactHeader = windowWidth < 640;
     // The wide layout has the sidebar, which already leads to Account and
     // Sync. The header only carries those two where there is no sidebar.
     final hasSidebar = windowWidth >= _wideLayoutMinWidth;
@@ -97,16 +97,23 @@ class HomePage extends HookConsumerWidget {
       header: maximizeActive
           ? null
           : MAppHeader(
+              leading: const ExcludeSemantics(child: ManyTypeMark()),
               title: 'ManyType',
-              subtitle: compactHeader ? null : account?.displayName,
+              // On a phone the account name truncates first, then the
+              // status, so everything stays on one row.
+              subtitle: account?.displayName,
               status: isLegacySharedDemo
                   ? const MBadge(
                       variant: MBadgeVariant.destructive,
                       child: Text('Legacy shared demo'),
                     )
-                  : compactHeader
-                  ? null
                   : _syncAttentionBadge(syncState),
+              compactStatus: isLegacySharedDemo
+                  ? const MBadge(
+                      variant: MBadgeVariant.destructive,
+                      child: Text('Legacy demo'),
+                    )
+                  : _syncAttentionBadge(syncState, compact: true),
               actions: <Widget>[
                 if (!hasSidebar &&
                     session.valueOrNull != null &&
@@ -125,6 +132,8 @@ class HomePage extends HookConsumerWidget {
                             spaceId: session.valueOrNull!.identity.spaceId,
                           ),
                   ),
+                const ThemeToggleButton(),
+                // Session controls come last.
                 if (!hasSidebar && account != null)
                   MIconButton(
                     icon: MIconData.users,
@@ -136,7 +145,6 @@ class HomePage extends HookConsumerWidget {
                       pageMaximized.value = false;
                     },
                   ),
-                const ThemeToggleButton(),
               ],
             ),
       body: session.when(
@@ -900,14 +908,23 @@ class _EmptyDetailHint extends StatelessWidget {
 
 /// A header badge for sync states that need attention. Settled states are
 /// reported by the Sync row in the sidebar.
-Widget? _syncAttentionBadge(SyncUiState state) {
+/// The header's sync badge, or null when sync needs no attention. The
+/// [compact] form is short enough to share a phone's header row with the
+/// name and its buttons.
+Widget? _syncAttentionBadge(SyncUiState state, {bool compact = false}) {
   final (variant, label) = switch (state.status) {
     SyncUiStatus.failed => (MBadgeVariant.destructive, 'Sync error'),
-    SyncUiStatus.probing => (MBadgeVariant.secondary, 'Probing...'),
-    SyncUiStatus.syncing => (MBadgeVariant.secondary, 'Syncing...'),
+    SyncUiStatus.probing => (
+      MBadgeVariant.secondary,
+      compact ? 'Checking' : 'Probing...',
+    ),
+    SyncUiStatus.syncing => (
+      MBadgeVariant.secondary,
+      compact ? 'Syncing' : 'Syncing...',
+    ),
     SyncUiStatus.localChangesPending => (
       MBadgeVariant.secondary,
-      'Changes pending',
+      compact ? 'Unsynced' : 'Changes pending',
     ),
     SyncUiStatus.unsupported ||
     SyncUiStatus.unconfigured ||

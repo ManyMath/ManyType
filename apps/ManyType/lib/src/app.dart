@@ -8,6 +8,7 @@ import 'onboarding/onboarding_page.dart';
 import 'state/accounts_providers.dart';
 import 'state/objects_providers.dart';
 import 'theme.dart';
+import 'branding.dart';
 import 'failure.dart';
 
 class ManyTypeApp extends ConsumerWidget {
@@ -126,7 +127,10 @@ class _DemoPreparationGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MScaffold(
-      header: const MAppHeader(title: 'ManyType'),
+      header: const MAppHeader(
+        leading: ExcludeSemantics(child: ManyTypeMark()),
+        title: 'ManyType',
+      ),
       body: Center(child: MLoadingState(message: message)),
     );
   }
@@ -146,7 +150,10 @@ class _DemoRecoveryFailure extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MScaffold(
-      header: const MAppHeader(title: 'ManyType'),
+      header: const MAppHeader(
+        leading: ExcludeSemantics(child: ManyTypeMark()),
+        title: 'ManyType',
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),

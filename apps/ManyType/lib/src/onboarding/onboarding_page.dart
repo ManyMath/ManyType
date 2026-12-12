@@ -16,6 +16,7 @@ import '../state/guest_demo.dart';
 import '../state/objects_providers.dart';
 import '../theme.dart';
 import 'mnemonic_form.dart';
+import '../branding.dart';
 import '../failure.dart';
 
 enum _Mode { pick, create, import }
@@ -182,6 +183,7 @@ class OnboardingPage extends HookConsumerWidget {
 
     return MScaffold(
       header: const MAppHeader(
+        leading: ExcludeSemantics(child: ManyTypeMark()),
         title: 'ManyType',
         actions: <Widget>[ThemeToggleButton()],
       ),

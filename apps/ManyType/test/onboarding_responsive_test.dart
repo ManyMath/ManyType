@@ -56,6 +56,10 @@ void main() {
     expect(find.textContaining('fresh local account'), findsNothing);
     expect(find.textContaining('shared recovery phrase'), findsNothing);
     expect(find.bySemanticsLabel('Toggle theme'), findsOneWidget);
+    // The theme button sits beside the name, not on a row of its own.
+    final title = tester.getCenter(find.text('ManyType'));
+    final toggle = tester.getCenter(find.byType(ThemeToggleButton));
+    expect((title.dy - toggle.dy).abs(), lessThan(4));
     expect(tester.takeException(), isNull);
   });
 

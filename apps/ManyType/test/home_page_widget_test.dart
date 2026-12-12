@@ -19,8 +19,10 @@ library;
 // a fresh widget tree, and tearDownAll explicitly closes the shared session.
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/rendering.dart' show SemanticsNode;
+import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -28,6 +30,7 @@ import 'package:anytype/anytype.dart';
 import 'package:anytype/testing.dart' show openDatabaseForTesting;
 import 'package:manyui/manyui.dart';
 
+import 'package:manytype/src/branding.dart';
 import 'package:manytype/src/home/account_page.dart';
 import 'package:manytype/src/home/home_page.dart';
 import 'package:manytype/src/state/accounts_providers.dart';
@@ -35,6 +38,7 @@ import 'package:manytype/src/state/guest_demo.dart';
 import 'package:manytype/src/state/objects_providers.dart';
 import 'package:manytype/src/state/session_provider.dart';
 import 'package:manytype/src/state/sync_controller.dart';
+import 'package:manytype/src/theme.dart';
 
 const _testMnemonic =
     'legal winner thank year wave sausage worth useful legal winner thank '
@@ -200,6 +204,107 @@ void main() {
     expect(find.bySemanticsLabel('Toggle theme'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('the phone header keeps the name and its buttons on one row', (
+    tester,
+  ) async {
+    // 390 is a common phone width; with sync, account and theme buttons.
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MWidgetsApp(theme: MThemeData.light(), home: const HomePage()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.bySemanticsLabel('Configure sync'), findsOneWidget);
+    final title = tester.getCenter(find.text('ManyType'));
+    final toggle = tester.getCenter(
+      find.byWidgetPredicate((widget) => widget is ThemeToggleButton),
+    );
+    expect((title.dy - toggle.dy).abs(), lessThan(4));
+    expect(tester.takeException(), isNull);
+  });
+
+  // Widths in a real font: the test font draws every glyph a full em wide,
+  // which makes the product name about three times as wide as on the web.
+  // Roboto is what the web build draws the header in.
+  Future<void> loadRoboto() async {
+    final loader = FontLoader('Roboto')
+      ..addFont(
+        File('fonts/roboto/Roboto-Regular.ttf').readAsBytes().then(
+          (bytes) => ByteData.sublistView(Uint8List.fromList(bytes)),
+        ),
+      );
+    await loader.load();
+  }
+
+  // At 390 px a status badge still fits on the row; at 320 px the name and
+  // buttons do, and a badge would move to a second line with the buttons.
+  for (final (width, badge) in <(double, bool)>[(390, true), (320, false)]) {
+    testWidgets('the ${width.toInt()} px header keeps one row'
+        '${badge ? ' with a badge' : ''}', (tester) async {
+      await tester.runAsync(loadRoboto);
+      tester.view.physicalSize = Size(width, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final accountId = container.read(currentAccountProvider).value!.id;
+      final sync = container.read(syncControllerProvider(accountId).notifier);
+      // ignore: invalid_use_of_protected_member
+      final before = sync.state;
+      if (badge) {
+        // ignore: invalid_use_of_protected_member
+        sync.state = const SyncUiState(
+          status: SyncUiStatus.localChangesPending,
+        );
+      }
+      // ignore: invalid_use_of_protected_member
+      addTearDown(() => sync.state = before);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MWidgetsApp(
+            theme: MThemeData.light(),
+            home: const DefaultTextStyle(
+              style: TextStyle(fontFamily: 'Roboto'),
+              child: HomePage(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final title = tester.getRect(find.text('ManyType'));
+      expect(tester.getSize(find.byType(ManyTypeMark)), const Size(32, 32));
+      final points = <Offset>[
+        if (badge) tester.getCenter(find.text('Unsynced').hitTestable()),
+      ];
+      final toggle = tester.getCenter(find.byType(ThemeToggleButton));
+      final account = tester.getCenter(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is MIconButton &&
+              widget.label == 'Open account settings for Guest',
+        ),
+      );
+      // The name is whole and shares its row with the buttons.
+      expect(
+        tester.widget<Text>(find.text('ManyType')).overflow,
+        isNot(TextOverflow.visible),
+      );
+      expect(title.width, greaterThan(60));
+      for (final point in <Offset>[...points, account, toggle]) {
+        expect((title.center.dy - point.dy).abs(), lessThan(4));
+      }
+      expect(toggle.dx, lessThan(account.dx));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
     'desktop navigation and browser collapse, and section selection reopens',
