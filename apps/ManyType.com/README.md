@@ -12,8 +12,9 @@ SQLite WebAssembly runtime beneath `/home/`.
 ## Build and verify
 
 Building requires Flutter. The `manyui`, `manyui_hooks`, and `manyui_riverpod`
-packages are fetched by `flutter pub get` from a pinned commit of the public
-ManyUI git repository; see the root `pubspec.yaml`.
+packages are fetched by `flutter pub get` from a pinned commit of ManyUI on
+the ManyMath Gitea, so the build needs SSH read access there; see the root
+`pubspec.yaml`.
 
 From the ManyType repository root, build the Flutter application with a
 `/home/` base path, compose both routes, and verify the resulting static files:

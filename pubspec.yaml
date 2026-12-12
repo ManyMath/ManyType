@@ -14,9 +14,9 @@ dev_dependencies:
   melos: ^7.5.0
 
 # The ManyType app (apps/ManyType) builds on the manyui library, pinned to a
-# ManyUI commit from its public git mirror. manyui is not yet published, so
-# manyui_hooks and manyui_riverpod's hosted `manyui` constraint is overridden
-# to the same pinned commit. Keep this ref in sync with apps/ManyType.
+# ManyUI commit from the ManyMath Gitea, where ManyUI lives for now. manyui
+# is not yet published, so manyui_hooks and manyui_riverpod's hosted
+# `manyui` constraint is overridden to the same pinned commit. Keep this ref in sync with apps/ManyType.
 #
 # To develop against a local ManyUI checkout at ../ManyUI, create an
 # untracked pubspec_overrides.yaml here (it replaces this whole block):
@@ -31,8 +31,8 @@ dev_dependencies:
 dependency_overrides:
   manyui:
     git:
-      url: https://github.com/ManyMath/ManyUI.git
-      ref: d5b8881a8a582ef0f6f5989addd6ab1fd4ef144c
+      url: ssh://git@ssh.manymath.com:2222/sneurlax/manyui.git
+      ref: e06d1d5258fb03cbded11cf652214791bf4aee2d
       path: manyui
 melos:
   name: manytype
