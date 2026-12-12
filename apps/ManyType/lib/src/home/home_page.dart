@@ -16,6 +16,7 @@ import 'account_page.dart';
 import 'new_object_dialog.dart';
 import 'object_detail.dart';
 import 'sync_dialog.dart';
+import '../failure.dart';
 
 final objectSearchQueryProvider = StateProvider<String>((ref) => '');
 final librarySectionProvider = StateProvider<LibrarySection>(
@@ -145,7 +146,10 @@ class HomePage extends HookConsumerWidget {
         error: (e, _) => Center(
           child: MAlert(
             variant: MAlertVariant.destructive,
-            message: 'Could not open local workspace: $e',
+            message: failureMessage(
+              'Could not open the workspace. Reload ManyType to try again.',
+              e,
+            ),
             maxWidth: 420,
           ),
         ),
@@ -577,11 +581,7 @@ class _WorkspaceSidebar extends ConsumerWidget {
               )
             else if (onOpenSync != null)
               MListTile(
-                leading: const MIcon(
-                  MIconData.refresh,
-                  size: 16,
-                  excludeFromSemantics: true,
-                ),
+                leading: const MIcon(MIconData.refresh, size: 16),
                 title: const Text('Sync'),
                 subtitle: Text(_syncSummary(syncState.status)),
                 semanticLabel: 'Open sync settings',
@@ -618,20 +618,17 @@ class _SidebarRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 3),
       child: MListTile(
-        leading: MIcon(icon, size: 16, excludeFromSemantics: true),
+        leading: MIcon(icon, size: 16),
         title: Text(label),
-        // The row's label already carries the count.
         trailing: count == null
             ? null
-            : ExcludeSemantics(
-                child: Text(
-                  '$count',
-                  style: theme.typography.caption.copyWith(
-                    color: theme.colors.mutedForeground,
-                    fontFeatures: const <FontFeature>[
-                      FontFeature.tabularFigures(),
-                    ],
-                  ),
+            : Text(
+                '$count',
+                style: theme.typography.caption.copyWith(
+                  color: theme.colors.mutedForeground,
+                  fontFeatures: const <FontFeature>[
+                    FontFeature.tabularFigures(),
+                  ],
                 ),
               ),
         selected: selected,
@@ -722,18 +719,7 @@ class _LibraryPane extends ConsumerWidget {
                 MButton(
                   size: MButtonSize.sm,
                   onPressed: create,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      const MIcon(
-                        MIconData.plus,
-                        size: 15,
-                        excludeFromSemantics: true,
-                      ),
-                      const SizedBox(width: 6),
-                      Text('New ${section.singularLabel}'),
-                    ],
-                  ),
+                  child: Text('New ${section.singularLabel}'),
                 ),
               ],
             ),
@@ -748,7 +734,10 @@ class _LibraryPane extends ConsumerWidget {
                 ),
                 error: (e, _) => MAlert(
                   variant: MAlertVariant.destructive,
-                  message: 'Could not list objects: $e',
+                  message: failureMessage(
+                    'Could not load ${section.label.toLowerCase()}.',
+                    e,
+                  ),
                 ),
                 data: (allObjects) {
                   final sectionObjects = objectsForSection(allObjects, section);

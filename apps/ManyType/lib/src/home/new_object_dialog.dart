@@ -6,6 +6,7 @@ import 'package:manyui/manyui.dart';
 import 'package:manyui_hooks/manyui_hooks.dart';
 
 import '../state/objects_providers.dart';
+import '../failure.dart';
 
 Future<String?> showNewObjectDialog(
   BuildContext context, {
@@ -63,7 +64,12 @@ class _NewObjectDialog extends HookConsumerWidget {
           Navigator.of(context).pop(result.objectId);
         }
       } catch (e) {
-        if (context.mounted) error.value = '$e';
+        if (context.mounted) {
+          error.value = failureMessage(
+            'Could not create the ${section.singularLabel}. Try again.',
+            e,
+          );
+        }
       } finally {
         if (context.mounted) busy.value = false;
       }

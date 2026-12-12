@@ -37,6 +37,13 @@ class _EditFieldDialog extends HookWidget {
     final controller = useMController<String>(initialValue);
     final value = useState(initialValue);
     final fieldFocus = useFocusNode();
+    // The dialog has one field, so it takes the keyboard when it opens.
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) fieldFocus.requestFocus();
+      });
+      return null;
+    }, const <Object?>[]);
 
     final bool valid = value.value.trim().isNotEmpty;
 

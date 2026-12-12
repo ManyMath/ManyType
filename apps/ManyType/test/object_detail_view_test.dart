@@ -4,7 +4,8 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/services.dart' show LogicalKeyboardKey, TextInputAction;
+import 'package:flutter/services.dart'
+    show LogicalKeyboardKey, TextInputAction, TextInputType;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -822,7 +823,16 @@ void main() {
     expect(fieldLabelled('List item'), findsNothing);
     expect(FocusManager.instance.primaryFocus, item);
 
-    // Shift+Enter is a line break, not a new block.
+    // Shift+Enter is a line break, not a new block. Body blocks take
+    // multi-line input (a textarea on the web) for it; the title does not.
+    expect(
+      tester.widget<EditableText>(fieldLabelled('Text').first).keyboardType,
+      TextInputType.multiline,
+    );
+    expect(
+      tester.widget<EditableText>(fieldLabelled('Page title')).keyboardType,
+      TextInputType.text,
+    );
     inserts.clear();
     await tester.tap(fieldLabelled('Text').first);
     await tester.pump();
@@ -1142,6 +1152,14 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
       expect(find.text('Link "docs"'), findsOneWidget);
+      // The address field takes the keyboard straight away.
+      expect(
+        tester
+            .widget<EditableText>(fieldLabelled('Address'))
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
       await tester.enterText(fieldLabelled('Address'), address);
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();

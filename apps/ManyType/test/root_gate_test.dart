@@ -99,7 +99,9 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(find.textContaining('registry unreadable'), findsOneWidget);
+    // A plain sentence, without the exception text.
+    expect(find.text('Could not load accounts.'), findsOneWidget);
+    expect(find.textContaining('registry unreadable'), findsNothing);
 
     await tester.tap(find.text('Try again'));
     await tester.pump();

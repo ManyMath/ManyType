@@ -30,6 +30,7 @@ import '../state/objects_providers.dart';
 import '../accounts/edit_account_field.dart';
 import 'delete_object.dart';
 import 'link_opener.dart';
+import '../failure.dart';
 
 enum _EditorSaveState { idle, saving, saved, failed }
 
@@ -101,7 +102,10 @@ class ObjectDetailView extends HookConsumerWidget {
       } catch (error) {
         if (context.mounted && request == latestSaveRequest.value) {
           saveState.value = _EditorSaveState.failed;
-          saveError.value = '$error';
+          saveError.value = failureMessage(
+            'Could not save the latest change. Try again.',
+            error,
+          );
         }
         if (rethrowError) rethrow;
         return false;
@@ -265,7 +269,7 @@ class ObjectDetailView extends HookConsumerWidget {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: MAlert(
               variant: MAlertVariant.destructive,
-              message: 'Could not save the latest change: ${saveError.value}',
+              message: saveError.value!,
             ),
           ),
         if (linkProblem.value != null)
@@ -283,7 +287,10 @@ class ObjectDetailView extends HookConsumerWidget {
             error: (error, _) => Center(
               child: MAlert(
                 variant: MAlertVariant.destructive,
-                message: 'Could not open this object: $error',
+                message: failureMessage(
+                  'Could not open this item. Select it again to retry.',
+                  error,
+                ),
                 maxWidth: 440,
               ),
             ),
@@ -755,7 +762,7 @@ class _EditorToolbar extends StatelessWidget {
               icon: MIconData.trash,
               label: deleteLabel,
               size: MButtonSize.sm,
-              variant: MButtonVariant.ghost,
+              variant: MButtonVariant.destructiveGhost,
               onPressed: onDelete,
             ),
           ],
@@ -1312,9 +1319,10 @@ class _EditableBlock extends HookWidget {
           : _blockSemanticLabel(block.style, number),
       minLines: title ? 1 : null,
       maxLines: title ? 2 : null,
-      // Multiline, so Shift+Enter (and Enter in code) can add a line break.
-      keyboardType: title ? null : TextInputType.multiline,
-      textInputAction: title ? TextInputAction.done : TextInputAction.newline,
+      // Body blocks are multi-line by default, so Shift+Enter (and Enter
+      // in code) adds a line break. The title stays on one line of input.
+      keyboardType: title ? TextInputType.text : null,
+      textInputAction: title ? TextInputAction.done : null,
       onSubmitted: commit,
       style: MTextFieldStyleDelta(
         minHeight: title ? 62 : 42,
@@ -1473,23 +1481,11 @@ class _BlockLinks extends StatelessWidget {
                   variant: MButtonVariant.ghost,
                   size: MButtonSize.xs,
                   onPressed: onOpen == null ? null : () => onOpen!(link.url),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      MIcon(
-                        MIconData.link,
-                        size: 14,
-                        excludeFromSemantics: true,
-                        color: theme.colors.primary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Open ${block.text.substring(link.start, link.end)}',
-                        style: theme.typography.bodySmall.copyWith(
-                          color: theme.colors.primary,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    'Open ${block.text.substring(link.start, link.end)}',
+                    style: theme.typography.bodySmall.copyWith(
+                      color: theme.colors.primary,
+                    ),
                   ),
                 ),
                 if (onRemove != null)
@@ -1637,7 +1633,12 @@ class _AddBlockComposer extends HookConsumerWidget {
         // Dividers rarely come in a row; open on text next time.
         if (divider) kind.value = NewBlockKind.text;
       } catch (exception) {
-        if (context.mounted) error.value = '$exception';
+        if (context.mounted) {
+          error.value = failureMessage(
+            'Could not add the block. Try again.',
+            exception,
+          );
+        }
       } finally {
         if (context.mounted) busy.value = false;
       }
@@ -1650,14 +1651,7 @@ class _AddBlockComposer extends HookConsumerWidget {
           variant: MButtonVariant.ghost,
           size: MButtonSize.sm,
           onPressed: () => expanded.value = true,
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              MIcon(MIconData.plus, size: 16, excludeFromSemantics: true),
-              SizedBox(width: 6),
-              Text('Add block'),
-            ],
-          ),
+          child: const Text('Add block'),
         ),
       );
     }
@@ -1804,7 +1798,7 @@ class _PropertiesPanel extends ConsumerWidget {
           ),
           error: (error, _) => MAlert(
             variant: MAlertVariant.destructive,
-            message: 'Could not load properties: $error',
+            message: failureMessage('Could not load properties.', error),
           ),
           data: (result) {
             final values = result?.relations ?? const <ReplayedRelationView>[];
@@ -2174,7 +2168,12 @@ class _NewOptionField extends HookConsumerWidget {
         if (name.value.trim() == value) name.value = '';
         if (id != null) onCreated?.call(id);
       } catch (exception) {
-        if (context.mounted) error.value = '$exception';
+        if (context.mounted) {
+          error.value = failureMessage(
+            'Could not add the option. Try again.',
+            exception,
+          );
+        }
       } finally {
         if (context.mounted) busy.value = false;
       }
@@ -2244,7 +2243,12 @@ class _PropertyRow extends HookConsumerWidget {
         await action();
         if (context.mounted) editing.value = false;
       } catch (exception) {
-        if (context.mounted) error.value = '$exception';
+        if (context.mounted) {
+          error.value = failureMessage(
+            'Could not save the property. Try again.',
+            exception,
+          );
+        }
       } finally {
         if (context.mounted) busy.value = false;
       }
@@ -2417,7 +2421,12 @@ class _RelationEditor extends HookConsumerWidget {
         );
         if (context.mounted) draft.clear();
       } catch (exception) {
-        if (context.mounted) error.value = '$exception';
+        if (context.mounted) {
+          error.value = failureMessage(
+            'Could not add the property. Try again.',
+            exception,
+          );
+        }
       } finally {
         if (context.mounted) busy.value = false;
       }
@@ -2603,7 +2612,12 @@ class _OptionRow extends HookConsumerWidget {
       try {
         await action();
       } catch (exception) {
-        if (context.mounted) error.value = '$exception';
+        if (context.mounted) {
+          error.value = failureMessage(
+            'Could not change the option. Try again.',
+            exception,
+          );
+        }
       } finally {
         if (context.mounted) busy.value = false;
       }
@@ -2634,7 +2648,9 @@ class _OptionRow extends HookConsumerWidget {
       final confirmed = await showMConfirmDialog(
         context,
         title: 'Remove "${option.displayName}"?',
-        message: 'Pages that use it show it as unavailable.',
+        message:
+            'Pages that use it show it as unavailable. This cannot be '
+            'undone.',
         confirmLabel: 'Remove',
         confirmVariant: MButtonVariant.destructive,
       );
@@ -2689,7 +2705,7 @@ class _OptionRow extends HookConsumerWidget {
               icon: MIconData.trash,
               label: 'Remove ${option.displayName}',
               size: MButtonSize.sm,
-              variant: MButtonVariant.ghost,
+              variant: MButtonVariant.destructiveGhost,
               onPressed: busy.value ? null : remove,
             ),
           ],

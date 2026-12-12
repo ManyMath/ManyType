@@ -199,7 +199,7 @@ class AccountView extends ConsumerWidget {
                           child: const Text('Switch account'),
                         ),
                         MButton(
-                          variant: MButtonVariant.destructive,
+                          variant: MButtonVariant.destructiveOutline,
                           onPressed: account == null
                               ? null
                               : () => confirmForgetAccount(

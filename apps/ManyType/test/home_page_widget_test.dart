@@ -20,6 +20,7 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -321,8 +322,30 @@ void main() {
       );
       expect(tester.getSemantics(row).label, label);
     }
+    expect(find.bySemanticsLabel('Open sync settings'), findsOneWidget);
     expect(find.bySemanticsLabel('New page'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('Document|Add')), findsNothing);
+    // Checked on the semantics tree itself: ManyUI rows keep the icon's
+    // own Semantics widget but leave it out of what is announced.
+    final labels = <String>[];
+    void collect(SemanticsNode node) {
+      labels.add(node.label);
+      node.visitChildren((child) {
+        collect(child);
+        return true;
+      });
+    }
+
+    collect(
+      tester
+          .binding
+          .renderViews
+          .first
+          .owner!
+          .semanticsOwner!
+          .rootSemanticsNode!,
+    );
+    expect(labels, contains('Pages, 0'));
+    expect(labels.where(RegExp('Document|Add').hasMatch), isEmpty);
     expect(tester.takeException(), isNull);
     semantics.dispose();
   });

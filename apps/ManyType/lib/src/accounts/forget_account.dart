@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:manyui/manyui.dart';
 
 import '../state/accounts_providers.dart';
+import '../failure.dart';
 
 /// Confirms and forgets the account [id] ([displayName] for the prompt).
 ///
@@ -20,13 +21,14 @@ Future<void> confirmForgetAccount(
     message:
         'This removes the account and its local data from this device. '
         'You can only get back in with its recovery phrase.',
-    confirmLabel: 'Forget account',
+    confirmLabel: 'Forget',
     confirmVariant: MButtonVariant.destructive,
   );
   if (confirmed) {
     try {
       await ref.read(accountsControllerProvider).forget(id);
     } catch (error) {
+      failureMessage('Could not forget the account.', error);
       if (!context.mounted) return;
       await showMDialog<void>(
         context,
@@ -36,7 +38,7 @@ Future<void> confirmForgetAccount(
           description:
               'The account is still registered, but some local files may '
               'already have been removed. Close any other ManyType tabs, '
-              'then try again.\n\n$error',
+              'then try again.',
           actions: <Widget>[
             MButton(
               onPressed: () => Navigator.of(dialogContext).pop(),

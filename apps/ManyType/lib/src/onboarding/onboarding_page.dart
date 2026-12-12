@@ -16,6 +16,7 @@ import '../state/guest_demo.dart';
 import '../state/objects_providers.dart';
 import '../theme.dart';
 import 'mnemonic_form.dart';
+import '../failure.dart';
 
 enum _Mode { pick, create, import }
 
@@ -34,7 +35,10 @@ class OnboardingPage extends HookConsumerWidget {
     final demoState = ref.watch(guestDemoStateProvider);
     final demoBusy = demoState.status == GuestDemoStatus.preparing;
 
-    Future<void> runGuarded(Future<void> Function() action) async {
+    Future<void> runGuarded(
+      Future<void> Function() action, {
+      required String failure,
+    }) async {
       busy.value = true;
       error.value = null;
       // Let the progress indicator paint before Identity.fromMnemonic
@@ -44,7 +48,7 @@ class OnboardingPage extends HookConsumerWidget {
       try {
         await action();
       } catch (e) {
-        error.value = '$e';
+        error.value = failureMessage(failure, e);
       } finally {
         busy.value = false;
       }
@@ -111,7 +115,10 @@ class OnboardingPage extends HookConsumerWidget {
         } catch (exception) {
           demoNotifier.state = GuestDemoUiState(
             status: GuestDemoStatus.failed,
-            message: 'Could not prepare the demo: $exception',
+            message: failureMessage(
+              'Could not prepare the demo. Try again.',
+              exception,
+            ),
           );
         }
       }());
@@ -124,7 +131,10 @@ class OnboardingPage extends HookConsumerWidget {
       ),
       error: (e, _) => MAlert(
         variant: MAlertVariant.destructive,
-        message: 'Could not load accounts: $e',
+        message: failureMessage(
+          'Could not load accounts. Reload ManyType to try again.',
+          e,
+        ),
       ),
       data: (list) => switch (mode.value) {
         _Mode.create => _CreateAccountCard(
@@ -134,7 +144,7 @@ class OnboardingPage extends HookConsumerWidget {
             await ref
                 .read(accountsControllerProvider)
                 .createAndSelect(mnemonic: mnemonic, displayName: name);
-          }),
+          }, failure: 'Could not create the account. Try again.'),
         ),
         _Mode.import => _ImportAccountCard(
           busy: busy.value || demoBusy,
@@ -143,14 +153,14 @@ class OnboardingPage extends HookConsumerWidget {
             await ref
                 .read(accountsControllerProvider)
                 .createAndSelect(mnemonic: mnemonic, displayName: name);
-          }),
+          }, failure: 'Could not import the account. Try again.'),
         ),
         _Mode.pick when list.isNotEmpty => _AccountPickerCard(
           accounts: list,
           busy: busy.value || demoBusy,
           onUse: (id) => runGuarded(() async {
             await ref.read(accountsControllerProvider).select(id);
-          }),
+          }, failure: 'Could not open the account. Try again.'),
           onCreate: () => mode.value = _Mode.create,
           onImport: () => mode.value = _Mode.import,
           onDemo: openGuestDemo,
@@ -327,6 +337,7 @@ class _AccountPickerCard extends StatelessWidget {
                     icon: MIconData.trash,
                     label: 'Forget ${account.displayName}',
                     size: MButtonSize.sm,
+                    variant: MButtonVariant.destructiveGhost,
                     onPressed: busy ? null : () => onForget(account),
                   ),
                 ],

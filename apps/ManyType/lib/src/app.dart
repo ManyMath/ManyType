@@ -8,6 +8,7 @@ import 'onboarding/onboarding_page.dart';
 import 'state/accounts_providers.dart';
 import 'state/objects_providers.dart';
 import 'theme.dart';
+import 'failure.dart';
 
 class ManyTypeApp extends ConsumerWidget {
   const ManyTypeApp({super.key});
@@ -47,7 +48,7 @@ class _RootGate extends ConsumerWidget {
         body: Center(child: MLoadingState(message: 'Loading accounts')),
       ),
       error: (e, _) => _DemoRecoveryFailure(
-        message: 'Could not load accounts: $e',
+        message: failureMessage('Could not load accounts.', e),
         onRetry: () => ref.invalidate(currentAccountIdProvider),
       ),
       data: (id) {
@@ -67,7 +68,7 @@ class _RootGate extends ConsumerWidget {
               loading: () =>
                   const _DemoPreparationGate(message: 'Checking workspace...'),
               error: (e, _) => _DemoRecoveryFailure(
-                message: 'Could not load accounts: $e',
+                message: failureMessage('Could not load accounts.', e),
                 onRetry: () => ref.invalidate(accountsProvider),
               ),
               data: (account) {
@@ -100,7 +101,10 @@ class _RootGate extends ConsumerWidget {
                     message: 'Finishing sample workspace...',
                   ),
                   error: (e, _) => _DemoRecoveryFailure(
-                    message: 'Could not finish the sample workspace: $e',
+                    message: failureMessage(
+                      'Could not finish the sample workspace.',
+                      e,
+                    ),
                     onRetry: () =>
                         ref.invalidate(starterTemplateRecoveryProvider(id)),
                     onChooseAccount: chooseAnotherAccount,
