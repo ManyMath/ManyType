@@ -1,9 +1,13 @@
+import 'dart:typed_data';
+
+import 'package:anytype/src/identity.dart';
 import 'package:anytype/src/store/database_opener.dart';
 import 'package:anytype/src/commands/create.dart';
 import 'package:anytype/src/commands/edit.dart';
 import 'package:anytype/src/config.dart';
 import 'package:anytype/src/store/database.dart';
 import 'package:anytype/src/structured_replay.dart';
+import 'package:manytype_core/manytype_core.dart';
 import 'package:manytype_protocol/models.dart';
 import 'package:test/test.dart';
 
@@ -30,6 +34,109 @@ void main() {
 
   tearDown(() async {
     await db.close();
+  });
+
+  /// The replayed block tree of [objectId], keyed by block id.
+  Future<Map<String, Block>> blockTree(String objectId) async {
+    final identity = await Identity.fromMnemonic(config.mnemonic);
+    final accountPrivRaw = Uint8List(64)
+      ..setRange(0, 32, identity.accountSeed)
+      ..setRange(32, 64, identity.accountKeyPair.publicKey);
+    final spaceKey = await deriveSpaceKey(accountPrivRaw);
+    final changes = await db.getChangesForObject(objectId);
+    final replayed = await replayObjectState(
+      rawTreeChanges: [
+        for (final change in changes) Uint8List.fromList(change.rawBytes),
+      ],
+      treeKey: await deriveTreeKey(spaceKey, objectId),
+    );
+    return {for (final block in replayed.snapshot.blocks) block.id: block};
+  }
+
+  test('puts content under the page root after the header, as the official '
+      'client does', () async {
+    final created = await createCommand(
+      'Original text',
+      db,
+      config,
+      checkbox: true,
+    );
+    final last = await insertBlockOffline(
+      created.objectId,
+      db,
+      config,
+      text: 'Last',
+    );
+    final first = await insertBlockOffline(
+      created.objectId,
+      db,
+      config,
+      text: 'First',
+      position: Block_Position.InnerFirst,
+    );
+
+    final tree = await blockTree(created.objectId);
+    final rootChildren = tree[created.objectId]!.childrenIds;
+    expect(rootChildren.first, 'header');
+    expect(rootChildren[1], first.blockId);
+    expect(rootChildren.last, last.blockId);
+    expect(tree['header']!.childrenIds, ['title', 'featuredRelations']);
+    // The checkbox createCommand adds sits under the root too.
+    expect(
+      rootChildren.where(
+        (id) => tree[id]!.text.style == Block_Content_Text_Style.Checkbox,
+      ),
+      hasLength(1),
+    );
+  });
+
+  test('moves into the header land in the page content area', () async {
+    final created = await createCommand('Original text', db, config);
+    final a = await insertBlockOffline(created.objectId, db, config, text: 'A');
+    final b = await insertBlockOffline(created.objectId, db, config, text: 'B');
+
+    await moveBlockOffline(
+      created.objectId,
+      db,
+      config,
+      blockId: b.blockId,
+      targetId: 'header',
+      position: Block_Position.InnerFirst,
+    );
+    var tree = await blockTree(created.objectId);
+    expect(tree[created.objectId]!.childrenIds, [
+      'header',
+      b.blockId,
+      a.blockId,
+    ]);
+
+    await moveBlockOffline(
+      created.objectId,
+      db,
+      config,
+      blockId: b.blockId,
+      targetId: 'header',
+      position: Block_Position.Inner,
+    );
+    tree = await blockTree(created.objectId);
+    expect(tree[created.objectId]!.childrenIds, [
+      'header',
+      a.blockId,
+      b.blockId,
+    ]);
+    expect(tree['header']!.childrenIds, ['title', 'featuredRelations']);
+
+    expect(
+      () => moveBlockOffline(
+        created.objectId,
+        db,
+        config,
+        blockId: a.blockId,
+        targetId: 'title',
+        position: Block_Position.Inner,
+      ),
+      throwsArgumentError,
+    );
   });
 
   test('appends a plain text block without any network dependency', () async {

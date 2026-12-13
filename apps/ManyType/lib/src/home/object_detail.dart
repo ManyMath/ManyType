@@ -2604,7 +2604,7 @@ class _OptionRow extends HookConsumerWidget {
     final busy = useState(false);
     final error = useState<String?>(null);
     final color =
-        option.details['color'] ?? option.details['relationOptionColor'];
+        option.details['relationOptionColor'] ?? option.details['color'];
 
     Future<void> run(Future<void> Function() action) async {
       busy.value = true;

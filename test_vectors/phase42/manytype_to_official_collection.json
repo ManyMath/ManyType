@@ -1,16 +1,16 @@
 {
-  "captured_at": "2026-07-04T07:20:50.006126Z",
+  "captured_at": "2026-12-08T22:25:25.772416Z",
   "scenario": "manytype-authored collection observed by official",
-  "collection_id": "bafyreibbgqylpqlaesomkvufp6nfb6v3cp2npdvqhu3erjfxbmih62m2y4",
+  "collection_id": "bafyreibvgr2r3tb6u4gxvng27lgrc2aj75mpe2wj4nvjcmfcopjpi27klm",
   "member_ids_created": [
-    "bafyreihvzbc5wwas3hfzsooexsfebqigb6pz7ihd6ucmncempjozabk6ji",
-    "bafyreicyzcl6ozixyqbvpu4phk6mn3o6g2g4zd5epdswwgifu3kumjq3yy",
-    "bafyreifdmhszibk2awdqfapwgtlcflltwlkaqtesrzmfikkrbt6o6hcjdy"
+    "bafyreib5fldv3czrryng7otveju3kpi3jnwz3lnmqobu53dbqoryux3664",
+    "bafyreifinc53ebmicp7ahz7h4bk3onb2zu2vpyxq5rqm3jsm2qalfsl3le",
+    "bafyreidgd5sjo6ubnjgpjl5xujxu2dav7wimtu2x76dphmxapwcka5lepm"
   ],
   "expected_member_ids": [
-    "bafyreifdmhszibk2awdqfapwgtlcflltwlkaqtesrzmfikkrbt6o6hcjdy",
-    "bafyreicyzcl6ozixyqbvpu4phk6mn3o6g2g4zd5epdswwgifu3kumjq3yy"
+    "bafyreidgd5sjo6ubnjgpjl5xujxu2dav7wimtu2x76dphmxapwcka5lepm",
+    "bafyreifinc53ebmicp7ahz7h4bk3onb2zu2vpyxq5rqm3jsm2qalfsl3le"
   ],
-  "show_path": "/home/user/src/manytype/manytype/test_vectors/phase42/manytype_to_official_collection-show.json",
+  "show_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/manytype_to_official_collection-show.json",
   "success": true
 }

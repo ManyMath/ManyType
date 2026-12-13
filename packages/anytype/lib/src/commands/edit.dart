@@ -240,7 +240,8 @@ Future<EditResult> editCommand(
     final cbText = checkboxText ?? 'Todo';
     final blockOp = changes_proto.Change_Content(
       blockCreate: changes_proto.Change_BlockCreate(
-        targetId: 'header',
+        // The page root, where the official client keeps a page's content.
+        targetId: objectId,
         position: Block_Position.Inner,
         blocks: [createListBlock(blockId, cbText, checkbox: true)],
       ),
@@ -1040,17 +1041,32 @@ class _ObjectWrite {
 /// used as a place to insert next to.
 const _scaffoldBlockIds = <String>{'title', 'header', 'featuredRelations'};
 
+/// The id of the page's root (smartblock) block: the object id for pages
+/// ManyType and the official client create, or else the smartblock block.
+String _pageRootId(Map<String, Block> blocks, String objectId) {
+  if (blocks.containsKey(objectId)) return objectId;
+  for (final block in blocks.values) {
+    if (block.hasSmartblock()) return block.id;
+  }
+  return objectId;
+}
+
 /// Offline phase-2 follow-on to [editOffline]: adds one new typed block
 /// (via `manytype_core`'s block-factory functions) to [objectId] with a
 /// signed `BlockCreate` change. Offline like [editOffline]: no
 /// `SyncService.sync()` calls, since those require a live coordinator
 /// connection.
 ///
-/// By default the block is appended inside `'header'` (`Block_Position.Inner`),
-/// where `createCommand` puts a new page's content. Pass [targetId] and
-/// [position] to place it elsewhere: `Top` or `Bottom` puts it before or
+/// By default the block is added at the end of the page. Pass [targetId]
+/// and [position] to place it elsewhere: `Top` or `Bottom` puts it before or
 /// after the block [targetId], and `Inner` or `InnerFirst` makes it the last
 /// or first child of [targetId] (for example inside a toggle).
+///
+/// `'header'` with `Inner` or `InnerFirst` names the page's content area,
+/// not the header layout: the block becomes the last child of the page root,
+/// or the first one after the header, which is where the official client
+/// keeps a page's content. Pages written by older ManyType versions keep
+/// their content inside the header; it still reads first.
 ///
 /// [blockId] defaults to a fresh [newBlockId]. A caller can pass its own,
 /// made with [newBlockId], to show the block before the write finishes.
@@ -1120,11 +1136,20 @@ Future<InsertBlockResult> insertBlockOffline(
     ),
   };
 
+  var writeTarget = targetId;
+  var writePosition = position;
+  if (targetId == 'header') {
+    if (position == Block_Position.InnerFirst) {
+      writePosition = Block_Position.Bottom;
+    } else {
+      writeTarget = _pageRootId(await write.blocks(), objectId);
+    }
+  }
   final changeId = await write.write([
     changes_proto.Change_Content(
       blockCreate: changes_proto.Change_BlockCreate(
-        targetId: targetId,
-        position: position,
+        targetId: writeTarget,
+        position: writePosition,
         blocks: [newBlock],
       ),
     ),
@@ -1263,11 +1288,24 @@ Future<MoveBlockResult> moveBlockOffline(
   if (contains(blockId, targetId)) {
     throw ArgumentError.value(targetId, 'targetId', 'is inside the block');
   }
+  // As in [insertBlockOffline], `header` with Inner/InnerFirst names the
+  // page's content area, which is under the root after the header.
+  var moveTarget = targetId;
+  var movePosition = position;
+  if (targetId == 'header') {
+    if (position == Block_Position.InnerFirst) {
+      movePosition = Block_Position.Bottom;
+    } else {
+      moveTarget = _pageRootId(blocks, objectId);
+    }
+  } else if (_scaffoldBlockIds.contains(targetId)) {
+    throw ArgumentError.value(targetId, 'targetId', 'is page scaffolding');
+  }
   final changeId = await write.write([
     changes_proto.Change_Content(
       blockMove: changes_proto.Change_BlockMove(
-        targetId: targetId,
-        position: position,
+        targetId: moveTarget,
+        position: movePosition,
         ids: [blockId],
       ),
     ),
@@ -1487,11 +1525,16 @@ Future<EditRelationOfflineResult> editRelationOptionOffline(
       );
   final changeId = await write.write([
     if (trimmed != null) ...[set('name', trimmed), set('text', trimmed)],
-    if (color != null) set('color', color),
+    // `relationOptionColor` is what the official client reads; `color` keeps
+    // older ManyType readers in step.
+    if (color != null) ...[
+      set('relationOptionColor', color),
+      set('color', color),
+    ],
   ]);
   return EditRelationOfflineResult(
     objectId: optionId,
-    relationKey: trimmed != null ? 'name' : 'color',
+    relationKey: trimmed != null ? 'name' : 'relationOptionColor',
     changeId: changeId,
   );
 }

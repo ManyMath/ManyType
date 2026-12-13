@@ -1,9 +1,9 @@
 {
-  "captured_at": "2026-07-04T07:28:35.566890Z",
+  "captured_at": "2026-12-08T22:27:23.246674Z",
   "scenario": "official-authored blockupdate observed by Manytype",
-  "object_id": "bafyreicorpw4fhkegodr7gp7ln643pzyxyanomsm5xmrhw7oqj6ftpmhum",
-  "updated_text": "phase42-1783148882089510616 official block updated",
-  "edit_path": "/home/user/src/manytype/manytype/test_vectors/phase42/official_to_manytype_blockupdate_edit.json",
-  "read_path": "/home/user/src/manytype/manytype/test_vectors/phase42/official_to_manytype_blockupdate_read.txt",
+  "object_id": "bafyreiaylatj2m7ffmlruna5ljeam3yalxj7sbfdmc23gyyj7tkqxmtlea",
+  "updated_text": "phase42-1796768537915229354 official block updated",
+  "edit_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/official_to_manytype_blockupdate_edit.json",
+  "read_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/official_to_manytype_blockupdate_read.txt",
   "success": true
 }

@@ -41,9 +41,9 @@ const Set<String> optionColorPalette = <String>{
 ///  - `name` + `text`: both point at the display string; `list.dart` already
 ///    reads `name` for its per-object index so option names surface without
 ///    extra wiring, AND upstream reads `text` (Relation.Option proto field 2).
-///  - `relationOptionColor` + `color`: defensive dual-write per Pitfall 4.
-///    Upstream details use `relationOptionColor`, but Relation.Option proto
-///    field 3 is `color`, so both are written to maximize compatibility.
+///  - `relationOptionColor` + `color`: `relationOptionColor` is the detail the
+///    official client reads for the option's color; `color` is kept for
+///    older ManyType readers (Relation.Option proto field 3 is also `color`).
 ///  - `relationKey`: binds the option to its parent STRelation
 ///    (Relation.Option proto field 5).
 ///  - `layout = 13.0`: `ObjectType_Layout.relationOption`; required for
@@ -175,17 +175,15 @@ Future<Map<String, ResolvedOption>> loadLocalOptionIndex(
       details = const <String, Value>{};
     }
 
-    // `color` (not `relationOptionColor`) is the official-client canonical
-    // detail key: confirmed via the official self-hosted oracle's own
-    // ObjectCreateRelationOption/object-show, which only ever reads/writes
-    // `color`. `relationOptionColor` is a Manytype-only defensive dual-write
-    // (see buildRelationOptionDetails above) set once at creation time and
-    // never touched again by a plain color edit, so it must not shadow a
-    // later `color`-only update from either implementation.
+    // `relationOptionColor` is the detail the official client reads and
+    // writes for an option's color (anytype-heart's bundled relation, and
+    // what its API returns as a tag's color). `color` is an older ManyType
+    // key, still read for options written before ManyType set
+    // `relationOptionColor` on every color change.
     final name = details['name']?.stringValue ?? details['text']?.stringValue;
     final color =
-        details['color']?.stringValue ??
-        details['relationOptionColor']?.stringValue;
+        details['relationOptionColor']?.stringValue ??
+        details['color']?.stringValue;
     final relationKey = details['relationKey']?.stringValue;
 
     result[input.objectId] = ResolvedOption(

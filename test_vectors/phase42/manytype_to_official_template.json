@@ -1,13 +1,13 @@
 {
-  "captured_at": "2026-07-04T07:24:11.356498Z",
+  "captured_at": "2026-12-08T22:26:13.855356Z",
   "scenario": "manytype-authored template observed by official and list-filtered locally",
-  "type_id": "bafyreihlc2w3mobsqcgflh63ezotvvuunmf24wyd2ryl3w75y4x56s5ju4",
-  "type_key": "phase42-1783148882089510616-manytype-template-type",
-  "template_id": "bafyreiba4bsbfddhh4nycrzhx6hn5xqebr5h5zebkawbpvjkps5fxgetlu",
-  "applied_id": "bafyreieij3mc5oxz3bdmeptvug52miwkftdkizy57j4zb2nrvctpfhfznm",
-  "template_name": "phase42-1783148882089510616 manytype template",
-  "template_show_path": "/home/user/src/manytype/manytype/test_vectors/phase42/manytype_to_official_template_template-show.json",
-  "applied_show_path": "/home/user/src/manytype/manytype/test_vectors/phase42/manytype_to_official_template_applied-show.json",
-  "list_path": "/home/user/src/manytype/manytype/test_vectors/phase42/manytype_to_official_template_list.txt",
+  "type_id": "bafyreideti7vv7qlmw3jmgkcy3vxfx2hwqhqwxv5wkdnigxeghqnjzopfy",
+  "type_key": "phase42-1796768537915229354-manytype-template-type",
+  "template_id": "bafyreibdqcy25rvyjitvzenisvbsoshz6ek5pv3ae4cbzkkive3eebjjoe",
+  "applied_id": "bafyreibj3foyc6uxghcz2h5og3bbufubnpeyqzfhsqej45nw3glhek23xm",
+  "template_name": "phase42-1796768537915229354 manytype template",
+  "template_show_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/manytype_to_official_template_template-show.json",
+  "applied_show_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/manytype_to_official_template_applied-show.json",
+  "list_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/manytype_to_official_template_list.txt",
   "success": true
 }

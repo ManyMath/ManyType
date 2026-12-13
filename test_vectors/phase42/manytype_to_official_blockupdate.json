@@ -1,14 +1,14 @@
 {
-  "captured_at": "2026-07-04T08:12:12.398456Z",
+  "captured_at": "2026-12-08T22:23:46.080597Z",
   "scenario": "manytype-authored blockupdate observed by official",
-  "checkbox_object_id": "bafyreieddebe74hc73uer2wx5lvyq4vxoqc4dgh6k5fa2cnbwu7nzevjda",
-  "checkbox_block_id": "cb-4c2f0b",
+  "checkbox_object_id": "bafyreied37xwi64dkp63e7nthujps5ri5gmyytadjaagb7p7nv6wlxo67u",
+  "checkbox_block_id": "cb-54440b",
   "checkbox_expected_checked": true,
-  "style_object_id": "bafyreibbs3v6gs7gpa5v3prmpu3khdrijha4ssq6ju2vsyvbzvzxzntyhm",
-  "style_block_id": "cb-a44221",
+  "style_object_id": "bafyreiba3uus724hxng5dzoz65j6fmisv45zlvth2vjel74yxkpnlirar4",
+  "style_block_id": "cb-51d18d",
   "style_expected_style": "Header2",
-  "style_expected_text": "phase42-1783152512951911175 manytype style final",
-  "checked_show_path": "/home/user/src/manytype/manytype/test_vectors/phase42/manytype_to_official_blockupdate_checked-show.json",
-  "style_show_path": "/home/user/src/manytype/manytype/test_vectors/phase42/manytype_to_official_blockupdate_style-show.json",
+  "style_expected_text": "phase42-1796768537915229354 manytype style final",
+  "checked_show_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/manytype_to_official_blockupdate_checked-show.json",
+  "style_show_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/manytype_to_official_blockupdate_style-show.json",
   "success": true
 }

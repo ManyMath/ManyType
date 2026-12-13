@@ -1,12 +1,12 @@
 {
-  "captured_at": "2026-07-04T07:22:15.476964Z",
+  "captured_at": "2026-12-08T22:25:47.414785Z",
   "scenario": "manytype-authored file relation observed by official",
-  "relation_id": "bafyreidxxd6jtachofymm7hvkhnon42k2jrlwgbc5orsi335nghc4gbu4u",
-  "relation_key": "phase42-1783148882089510616-manytype-attachment",
-  "target_id": "bafyreic2vicxyagb5wjnrmihf7ohplsl77kabtjt3mjzelbh3asydlke4u",
-  "file_object_id": "bafyreieinmtnoyjelmh7xlmxi35ebwcr4mykelhi4znh5omn46eyjna4uq",
-  "payload_name": "phase42-1783148882089510616-manytype.pdf",
-  "target_show_path": "/home/user/src/manytype/manytype/test_vectors/phase42/manytype_to_official_file_relation_target-show.json",
-  "file_show_path": "/home/user/src/manytype/manytype/test_vectors/phase42/manytype_to_official_file_relation_file-show.json",
+  "relation_id": "bafyreifqq6mrfuf7vilsmfggm4r7gh43b5q67lx7dvnlevu4e47t5yajua",
+  "relation_key": "phase42-1796768537915229354-manytype-attachment",
+  "target_id": "bafyreidomhgcfvessnyejetwereu3mftpu3praw77h7yix4afuou4e7e3m",
+  "file_object_id": "bafyreifgopho6xoc3neeorn2zepms56gr2qhllupz6utufyrxfn7ehqgtu",
+  "payload_name": "phase42-1796768537915229354-manytype.pdf",
+  "target_show_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/manytype_to_official_file_relation_target-show.json",
+  "file_show_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/manytype_to_official_file_relation_file-show.json",
   "success": true
 }

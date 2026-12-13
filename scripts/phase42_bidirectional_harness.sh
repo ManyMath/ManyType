@@ -419,21 +419,21 @@ EXPECTED_NAME="$MT_STATUS_OPTION_NAME" EXPECTED_COLOR="orange" \
 wait_for_official_show \
   "$MT_STATUS_OPTION_ID" \
   "$ARTIFACT_DIR/manytype_to_official_status_tag_status-option-show.json" \
-  'data.get("root_details", {}).get("name") == env["EXPECTED_NAME"] and data.get("root_details", {}).get("color") == env["EXPECTED_COLOR"]' \
+  'data.get("root_details", {}).get("name") == env["EXPECTED_NAME"] and data.get("root_details", {}).get("relationOptionColor") == env["EXPECTED_COLOR"]' \
   'official client did not observe Manytype-authored status option object'
 
 EXPECTED_NAME="$MT_TAG_OPTION_A_NAME" EXPECTED_COLOR="red" \
 wait_for_official_show \
   "$MT_TAG_OPTION_A_ID" \
   "$ARTIFACT_DIR/manytype_to_official_status_tag_tag-option-a-show.json" \
-  'data.get("root_details", {}).get("name") == env["EXPECTED_NAME"] and data.get("root_details", {}).get("color") == env["EXPECTED_COLOR"]' \
+  'data.get("root_details", {}).get("name") == env["EXPECTED_NAME"] and data.get("root_details", {}).get("relationOptionColor") == env["EXPECTED_COLOR"]' \
   'official client did not observe Manytype-authored tag option A object'
 
 EXPECTED_NAME="$MT_TAG_OPTION_B_NAME" EXPECTED_COLOR="blue" \
 wait_for_official_show \
   "$MT_TAG_OPTION_B_ID" \
   "$ARTIFACT_DIR/manytype_to_official_status_tag_tag-option-b-show.json" \
-  'data.get("root_details", {}).get("name") == env["EXPECTED_NAME"] and data.get("root_details", {}).get("color") == env["EXPECTED_COLOR"]' \
+  'data.get("root_details", {}).get("name") == env["EXPECTED_NAME"] and data.get("root_details", {}).get("relationOptionColor") == env["EXPECTED_COLOR"]' \
   'official client did not observe Manytype-authored tag option B object'
 
 python3 - "$ARTIFACT_DIR/manytype_to_official_status_tag.json" \
@@ -723,13 +723,13 @@ wait_for_official_show \
 run_cli "$MANYTYPE_HOME" --network-config "$NETWORK_CONFIG_SRC" \
   edit --id "$MT_RECOLOR_OPTION_ID" --relation name --string "$MT_RECOLOR_OPTION_RENAMED_NAME" >/dev/null
 run_cli "$MANYTYPE_HOME" --network-config "$NETWORK_CONFIG_SRC" \
-  edit --id "$MT_RECOLOR_OPTION_ID" --relation color --string blue >/dev/null
+  edit --id "$MT_RECOLOR_OPTION_ID" --relation relationOptionColor --string blue >/dev/null
 
 EXPECTED_NAME="$MT_RECOLOR_OPTION_RENAMED_NAME" EXPECTED_COLOR="blue" \
 wait_for_official_show \
   "$MT_RECOLOR_OPTION_ID" \
   "$ARTIFACT_DIR/manytype_to_official_option_recolor_option-show.json" \
-  'data.get("root_details", {}).get("name") == env["EXPECTED_NAME"] and data.get("root_details", {}).get("color") == env["EXPECTED_COLOR"]' \
+  'data.get("root_details", {}).get("name") == env["EXPECTED_NAME"] and data.get("root_details", {}).get("relationOptionColor") == env["EXPECTED_COLOR"]' \
   'official client did not observe Manytype-authored option rename+recolor'
 
 RECOLOR_LINE="[$MT_RECOLOR_STATUS_KEY] $MT_RECOLOR_OPTION_RENAMED_NAME (blue)" \
@@ -1098,7 +1098,7 @@ wait_for_manytype_read \
 
 OFFICIAL_RECOLOR_OPTION_RENAMED_NAME="$PREFIX official recolor renamed"
 run_probe object-set-detail --space-id "$OFFICIAL_SPACE_ID" --object-id "$OFFICIAL_RECOLOR_OPTION_ID" --detail-key name --detail-kind string --detail-value "$OFFICIAL_RECOLOR_OPTION_RENAMED_NAME" >"$TMPDIR/official-recolor-rename.json"
-run_probe object-set-detail --space-id "$OFFICIAL_SPACE_ID" --object-id "$OFFICIAL_RECOLOR_OPTION_ID" --detail-key color --detail-kind string --detail-value blue >"$TMPDIR/official-recolor-color.json"
+run_probe object-set-detail --space-id "$OFFICIAL_SPACE_ID" --object-id "$OFFICIAL_RECOLOR_OPTION_ID" --detail-key relationOptionColor --detail-kind string --detail-value blue >"$TMPDIR/official-recolor-color.json"
 
 # Confirm the official side's own canonical state (source of truth) has
 # both edits applied before polling Manytype's propagated view: this
@@ -1108,7 +1108,7 @@ EXPECTED_NAME="$OFFICIAL_RECOLOR_OPTION_RENAMED_NAME" EXPECTED_COLOR="blue" \
 wait_for_official_show \
   "$OFFICIAL_RECOLOR_OPTION_ID" \
   "$ARTIFACT_DIR/official_to_manytype_option_recolor_option-show.json" \
-  'data.get("root_details", {}).get("name") == env["EXPECTED_NAME"] and data.get("root_details", {}).get("color") == env["EXPECTED_COLOR"]' \
+  'data.get("root_details", {}).get("name") == env["EXPECTED_NAME"] and data.get("root_details", {}).get("relationOptionColor") == env["EXPECTED_COLOR"]' \
   'official client did not observe its own option rename+recolor'
 
 RECOLOR_LINE="[$OFFICIAL_RECOLOR_STATUS_KEY] $OFFICIAL_RECOLOR_OPTION_RENAMED_NAME (blue)" \

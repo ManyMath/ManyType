@@ -1,0 +1,12 @@
+{
+  "captured_at": "2026-12-08T22:28:19.596932Z",
+  "scenario": "official-authored status option rename+recolor observed by Manytype",
+  "status_relation_id": "bafyreiabbda5quwtyos6t3hwhkewwbhzjfrcahsc5w4hq3egkxyscz367y",
+  "status_key": "6b1884754f4158000101c70e",
+  "option_id": "bafyreidkgyhdaoghevknaghauyat7m3qz7qvhx26fzccskz42x7iifoovy",
+  "target_id": "bafyreiaov6hazfeuzpbd4ztgjqppzoobny7xdsnbiidmezvajmd4pcfw5q",
+  "renamed_name": "phase42-1796768537915229354 official recolor renamed",
+  "expected_color": "blue",
+  "target_read_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/official_to_manytype_option_recolor_target-read.txt",
+  "success": true
+}

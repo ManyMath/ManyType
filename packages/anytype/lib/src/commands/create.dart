@@ -454,10 +454,13 @@ Future<CreateResult> createCommand(
     initialContentBlocks.add(createCalloutBlock(_blockId('co-'), text));
   }
   if (initialContentBlocks.isNotEmpty) {
-    final headerBlock = snapshotBase.blocks.firstWhere((b) => b.id == 'header');
-    headerBlock.childrenIds.addAll(
-      initialContentBlocks.map((block) => block.id),
+    // Content goes under the page root after the header, as the official
+    // client lays out a page.
+    final rootBlock = snapshotBase.blocks.firstWhere(
+      (b) => b.id == objectId,
+      orElse: () => snapshotBase.blocks.firstWhere((b) => b.hasSmartblock()),
     );
+    rootBlock.childrenIds.addAll(initialContentBlocks.map((block) => block.id));
     snapshotBase.blocks.addAll(initialContentBlocks);
   }
 

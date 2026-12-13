@@ -1,11 +1,11 @@
 {
-  "captured_at": "2026-07-04T07:29:58.305722Z",
+  "captured_at": "2026-12-08T22:27:48.999953Z",
   "scenario": "official-authored file relation observed by Manytype",
-  "relation_id": "bafyreie56aqvbavagkloh7fkivcflkf2f7wtgu2xcnnsshuci2z3i3jeda",
-  "relation_key": "6a48b65a4f41580001090d73",
-  "target_id": "bafyreibmeat3f5i7zx4mtgoelj6eq4yryxmyg5w2oi6iqiucpdlky3hetu",
-  "file_object_id": "bafyreiapq6c4m7mnvp6pqrkzizinmwjkfa5vx2hh7un5otp4enb7n4qfiu",
-  "file_name": "phase42-1783148882089510616-official.pdf",
-  "read_path": "/home/user/src/manytype/manytype/test_vectors/phase42/official_to_manytype_file_relation_read.txt",
+  "relation_id": "bafyreid47ba6flaik6kpo2ar65xa7eoaho3ixk4xvjiq4vbgxbzad2clx4",
+  "relation_key": "6b18845c4f4158000101c709",
+  "target_id": "bafyreigzjlok6qnaouzwffmpnktthu4l33k6yf6uvd74u5q2bwnksd7pbe",
+  "file_object_id": "bafyreib6znfo4ptpbof5adglgc2qngi3vlleo3t5sfdw6ilub6ywzdb7ci",
+  "file_name": "phase42-1796768537915229354-official.pdf",
+  "read_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/official_to_manytype_file_relation_read.txt",
   "success": true
 }

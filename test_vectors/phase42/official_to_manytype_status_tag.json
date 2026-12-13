@@ -1,16 +1,16 @@
 {
-  "captured_at": "2026-07-04T07:29:02.669000Z",
+  "captured_at": "2026-12-08T22:27:31.488399Z",
   "scenario": "official-authored status/tag observed by Manytype",
-  "status_relation_id": "bafyreifgcdvvndbl56ff4uwfxj6c65blmy364zl3joqizblvjyt47n4xq4",
-  "status_key": "6a48b6234f41580001090d6d",
-  "status_option_id": "bafyreic6uskommxnu33g5jb3kpbr5n5hf6jf66x37b726twe5533tz4xn4",
-  "tag_relation_id": "bafyreiho52rz24rlpnqv4npqulbk3lrc6s7etcnlz2evreqdafeim6kjxe",
-  "tag_key": "6a48b6234f41580001090d6e",
+  "status_relation_id": "bafyreihusbpev2rfemtljikwmnygef64ed2cf2dcnu2mcu5f6ci4muez7m",
+  "status_key": "6b18844b4f4158000101c704",
+  "status_option_id": "bafyreiahe2fr23c6mas5tdseirkq6bigd6nb5yu3a2enlmloxscej32buy",
+  "tag_relation_id": "bafyreifaalz3eohmliwgeywltvtjz5tvusnhpzkzegeqqtwc53bsc2mrpy",
+  "tag_key": "6b18844b4f4158000101c705",
   "tag_option_ids": [
-    "bafyreiay6y2tok5pyqpzeo442yzjmqfnqvuerlgpesy2besloflclellpq",
-    "bafyreiekyfj74kchvjznrcrhqrxwvm4xu335fepny4xyhsgs3ep7dlwvvm"
+    "bafyreicgjqofbk3nsm2i3uxnpcnbmcc2ruflftanifx6zs3qmebykw4dta",
+    "bafyreic6ib2fmv4acetolty5gdvxoudpnqsmcvccpav4sbvkxegwcuageu"
   ],
-  "object_id": "bafyreig7uzxbqk5j6u5fdv3xfelyqpx5ewb7zehdxwyg36f7cztvkuqewq",
-  "read_path": "/home/user/src/manytype/manytype/test_vectors/phase42/official_to_manytype_status_tag_read.txt",
+  "object_id": "bafyreie64z2xqzf6bpr2qu3zh4kesnegogm3wd76s3eyq4diq777oq3c2q",
+  "read_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/official_to_manytype_status_tag_read.txt",
   "success": true
 }

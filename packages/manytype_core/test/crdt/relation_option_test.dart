@@ -383,32 +383,35 @@ void main() {
       expect(out['opt-a']!.relationKey, 'tag');
     });
 
-    test('a post-creation `color`-only edit is not shadowed by the stale '
-        'creation-time `relationOptionColor` (BREADTH-05 regression: '
-        '`color` is the official-client canonical key and must win)', () async {
-      final input = OptionIndexInput(
-        objectId: 'opt-recolor',
-        rawTreeChanges: <Uint8List>[
-          _rootRawTreeChangeWithSbType(smartBlockTypeRelationOption),
-          // Creation dual-writes both keys to the same value, as
-          // buildRelationOptionDetails does.
-          _snapshotRawTreeChange(<String, Value>{
-            'name': Value(stringValue: 'Done'),
-            'text': Value(stringValue: 'Done'),
-            'relationOptionColor': Value(stringValue: 'red'),
-            'color': Value(stringValue: 'red'),
-            'relationKey': Value(stringValue: 'status'),
-          }),
-          // A later recolor only ever touches `color`: matching both
-          // `manytype edit --relation color --string blue` and the
-          // official client's `object-set-detail --detail-key color`.
-          _detailsSetRawTreeChange('color', Value(stringValue: 'blue')),
-        ],
-        treeKey: emptyKey,
-      );
+    test(
+      'a recolor through `relationOptionColor`, the key the official '
+      'client reads and writes, wins over the creation-time `color`',
+      () async {
+        final input = OptionIndexInput(
+          objectId: 'opt-recolor',
+          rawTreeChanges: <Uint8List>[
+            _rootRawTreeChangeWithSbType(smartBlockTypeRelationOption),
+            // Creation dual-writes both keys to the same value, as
+            // buildRelationOptionDetails does.
+            _snapshotRawTreeChange(<String, Value>{
+              'name': Value(stringValue: 'Done'),
+              'text': Value(stringValue: 'Done'),
+              'relationOptionColor': Value(stringValue: 'red'),
+              'color': Value(stringValue: 'red'),
+              'relationKey': Value(stringValue: 'status'),
+            }),
+            // The official client recolors through relationOptionColor only.
+            _detailsSetRawTreeChange(
+              'relationOptionColor',
+              Value(stringValue: 'blue'),
+            ),
+          ],
+          treeKey: emptyKey,
+        );
 
-      final out = await loadLocalOptionIndex(<OptionIndexInput>[input]);
-      expect(out['opt-recolor']!.color, 'blue');
-    });
+        final out = await loadLocalOptionIndex(<OptionIndexInput>[input]);
+        expect(out['opt-recolor']!.color, 'blue');
+      },
+    );
   });
 }

@@ -1,19 +1,19 @@
 {
-  "captured_at": "2026-07-04T08:15:58.537927Z",
+  "captured_at": "2026-12-08T22:24:31.818719Z",
   "scenario": "manytype-authored status/tag observed by official",
-  "status_relation_id": "bafyreid7zuepz7lr2qtk6aoc7mnasrlz4omumc5shbjyqp3vhyaprajutu",
-  "status_key": "phase42-1783152512951911175-manytype-status",
-  "status_option_id": "bafyreiciutkpktfz27s4qrwllpqkjrglyvdfqdtut6qxksir5yy5qgalfa",
-  "tag_relation_id": "bafyreigdnjqzj7sqy62vuzwuwj6mvvu363whegpvv6o6slmw7zu7bl5qju",
-  "tag_key": "phase42-1783152512951911175-manytype-tag",
+  "status_relation_id": "bafyreigtg4e2xbsftzpbkimxk52p5lnr2g7w5qdlso6jry4xhbw3zb64fi",
+  "status_key": "phase42-1796768537915229354-manytype-status",
+  "status_option_id": "bafyreib33ke4ahc6dlw3ugd7rkngevy2jmvj4wkaz4voutwiuvysk2m574",
+  "tag_relation_id": "bafyreifzhfiia3gjte7tg3l5fkdud5gsemnqmvr5e3f7zzrop3iuyftkp4",
+  "tag_key": "phase42-1796768537915229354-manytype-tag",
   "tag_option_ids": [
-    "bafyreigj3qikhjaxzmucdbfscksrzduikktom5e5de356tdsrwbd7empwy",
-    "bafyreihxcfosglniv4ey4d3roaqga3ys6ux75rlkqydin3l7ti6cjox2tm"
+    "bafyreieomuppiiv4ng3bfwhaud6bkv5ubnqjwcmkw2w2mezanuwidq4ktm",
+    "bafyreicetpgtrkijg57oimlcnl363fakkw3xouhpjshezcnpahiuu7bdai"
   ],
-  "object_id": "bafyreibf4gdd5s4ivhu2u7vuusmviln4gze7smfa2bfyfzrofsholdklae",
-  "target_show_path": "/home/user/src/manytype/manytype/test_vectors/phase42/manytype_to_official_status_tag_target-show.json",
-  "status_option_show_path": "/home/user/src/manytype/manytype/test_vectors/phase42/manytype_to_official_status_tag_status-option-show.json",
-  "tag_option_a_show_path": "/home/user/src/manytype/manytype/test_vectors/phase42/manytype_to_official_status_tag_tag-option-a-show.json",
-  "tag_option_b_show_path": "/home/user/src/manytype/manytype/test_vectors/phase42/manytype_to_official_status_tag_tag-option-b-show.json",
+  "object_id": "bafyreiczmcpxablvy54xu45aakz77gxqy5dpmlolqyg3ffnv6rill5g5zq",
+  "target_show_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/manytype_to_official_status_tag_target-show.json",
+  "status_option_show_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/manytype_to_official_status_tag_status-option-show.json",
+  "tag_option_a_show_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/manytype_to_official_status_tag_tag-option-a-show.json",
+  "tag_option_b_show_path": "/home/user/src/worktrees/deslop/ManyType/test_vectors/phase42/manytype_to_official_status_tag_tag-option-b-show.json",
   "success": true
 }
