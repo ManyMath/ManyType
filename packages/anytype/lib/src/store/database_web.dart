@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:js_interop';
 
 import 'package:drift/drift.dart';
 import 'package:drift/wasm.dart';
 import 'package:sqlite3/wasm.dart';
+import 'package:web/web.dart' show window;
 
 import 'web_storage_diagnostics.dart';
 
@@ -43,6 +45,30 @@ WebStorageDiagnostics webStorageDiagnosticsFromWasmResult(
 /// Test hook for browser storage deletion. Production always uses drift's
 /// storage probe so both OPFS and IndexedDB databases are covered.
 Future<void> Function(String databaseName)? webDatabaseDeleteOverride;
+
+/// Checks that this page can start its storage engine: that `sqlite3.wasm`
+/// loads and compiles, and that the drift worker script is served. Throws
+/// when either fails, or with a [TimeoutException] when they do not answer
+/// within [timeout], so the app can say it could not start instead of
+/// failing on its first read.
+Future<void> checkStorageEngine({
+  Duration timeout = const Duration(seconds: 20),
+}) async {
+  final override = webAppAssetUriOverride;
+  final sqlite3Uri = override?.sqlite3 ?? Uri.parse('sqlite3.wasm');
+  final workerUri = override?.driftWorker ?? Uri.parse('drift_worker.dart.js');
+  await Future.wait(<Future<void>>[
+    WasmSqlite3.loadFromUrl(sqlite3Uri),
+    _checkServed(workerUri),
+  ]).timeout(timeout);
+}
+
+Future<void> _checkServed(Uri uri) async {
+  final response = await window.fetch(uri.toString().toJS).toDart;
+  if (!response.ok) {
+    throw StateError('$uri answered ${response.status}');
+  }
+}
 
 Future<QueryExecutor> openDatabaseForApp(
   String dbPath, {

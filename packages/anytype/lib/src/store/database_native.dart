@@ -25,3 +25,8 @@ Future<QueryExecutor> openDatabaseForTesting({String? name}) {
 Future<Never> openWasmDatabaseForTesting({String? name}) {
   throw UnsupportedError('openWasmDatabaseForTesting is only supported on web');
 }
+
+/// The web build's engine check (see `database_web.dart`). Native builds link SQLite into the app, so there is nothing to load.
+Future<void> checkStorageEngine({
+  Duration timeout = const Duration(seconds: 20),
+}) async {}

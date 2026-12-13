@@ -9,6 +9,7 @@ import 'state/accounts_providers.dart';
 import 'state/objects_providers.dart';
 import 'theme.dart';
 import 'branding.dart';
+import 'engine_failure.dart';
 import 'failure.dart';
 
 class ManyTypeApp extends ConsumerWidget {
@@ -23,7 +24,19 @@ class ManyTypeApp extends ConsumerWidget {
       darkTheme: manyTypeDarkTheme(),
       themeMode: mode,
       debugShowCheckedModeBanner: false,
-      home: const _RootGate(),
+      home: !ref.watch(storageEngineCheckedProvider)
+          ? const _RootGate()
+          : ref
+                .watch(storageEngineProvider)
+                .when(
+                  data: (_) => const _RootGate(),
+                  error: (_, _) => const EngineFailureScreen(),
+                  loading: () => const MScaffold(
+                    body: Center(
+                      child: MLoadingState(message: 'Starting ManyType'),
+                    ),
+                  ),
+                ),
     );
   }
 }
