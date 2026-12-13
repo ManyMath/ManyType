@@ -42,3 +42,18 @@ dev_dependencies:
 
 flutter:
   uses-material-design: false
+  assets:
+    - fonts/roboto/LICENSE.txt
+    - fonts/roboto_mono/LICENSE.txt
+  fonts:
+    # Flutter web downloads a family named "Roboto" from fonts.gstatic.com
+    # unless the app declares it. Bundled so the app makes no outside
+    # request at startup.
+    - family: Roboto
+      fonts:
+        - asset: fonts/roboto/Roboto-Regular.ttf
+    # Code blocks. The web build cannot reach system monospace fonts.
+    # Roboto Mono 2.000985, Apache License 2.0 like Roboto.
+    - family: Roboto Mono
+      fonts:
+        - asset: fonts/roboto_mono/RobotoMono-Regular.ttf

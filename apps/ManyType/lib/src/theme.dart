@@ -12,10 +12,21 @@ final themeModeProvider = StateProvider<MThemeMode>(
 );
 
 MThemeData manyTypeLightTheme() =>
-    MThemeData.workbenchLight(primary: const Color(0xFF2E7D32));
+    _withCodeFont(MThemeData.workbenchLight(primary: const Color(0xFF2E7D32)));
 
 MThemeData manyTypeDarkTheme() =>
-    MThemeData.workbenchDark(primary: const Color(0xFF78C87C));
+    _withCodeFont(MThemeData.workbenchDark(primary: const Color(0xFF78C87C)));
+
+/// Code uses the bundled Roboto Mono, since a web build cannot reach the
+/// system's monospace fonts and would draw commands in a proportional face.
+MThemeData _withCodeFont(MThemeData theme) => theme.copyWith(
+  typography: theme.typography.copyWith(
+    code: theme.typography.code.copyWith(
+      fontFamily: 'Roboto Mono',
+      fontFamilyFallback: const <String>['monospace', 'ui-monospace', 'Menlo'],
+    ),
+  ),
+);
 
 /// Header button that switches between the light and dark theme.
 ///
