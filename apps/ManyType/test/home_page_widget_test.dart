@@ -201,7 +201,7 @@ void main() {
       find.bySemanticsLabel('Open account settings for Guest'),
       findsOneWidget,
     );
-    expect(find.bySemanticsLabel('Toggle theme'), findsOneWidget);
+    expect(find.bySemanticsLabel('Use dark theme'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
