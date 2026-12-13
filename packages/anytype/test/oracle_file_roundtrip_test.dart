@@ -118,8 +118,9 @@ Future<bool> _oraclePrereqsAvailable(String rootDir) async {
   if (dockerPs.exitCode != 0) {
     return false;
   }
+  final project = Platform.environment['COMPOSE_PROJECT_NAME'] ?? 'any-sync';
   return dockerPs.stdout
       .toString()
       .split('\n')
-      .any((line) => line.trim() == 'any-sync-any-sync-filenode-1');
+      .any((line) => line.trim() == '$project-any-sync-filenode-1');
 }

@@ -109,15 +109,18 @@ label_revision="$(docker image inspect "$resolved_image" --format '{{index .Conf
 [[ "$label_revision" == "$ANYTYPE_CLI_REVISION" ]] || \
   fail "official Anytype CLI revision mismatch: got $label_revision expected $ANYTYPE_CLI_REVISION"
 
+# Container names follow the compose project, which is the directory name
+# (any-sync) unless COMPOSE_PROJECT_NAME runs the stack beside another one.
+compose_project="${COMPOSE_PROJECT_NAME:-any-sync}"
 for service in \
-  any-sync-any-sync-coordinator-1 \
-  any-sync-any-sync-filenode-1 \
-  any-sync-any-sync-node-1-1 \
-  any-sync-any-sync-node-2-1 \
-  any-sync-any-sync-node-3-1 \
-  any-sync-any-sync-consensusnode-1
+  any-sync-coordinator \
+  any-sync-filenode \
+  any-sync-node-1 \
+  any-sync-node-2 \
+  any-sync-node-3 \
+  any-sync-consensusnode
 do
-  require_running_container "$service"
+  require_running_container "${compose_project}-${service}-1"
 done
 
 client_sha="$(sha256sum "$CLIENT_YML" | awk '{print $1}')"

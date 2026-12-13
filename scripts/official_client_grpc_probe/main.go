@@ -68,6 +68,13 @@ func run() error {
 	objectTypeKey := flag.String("object-type-key", "", "object type unique key")
 	afterID := flag.String("after-id", "", "collection insertion anchor id")
 	idsCSV := flag.String("ids", "", "comma-separated object ids")
+	blockID := flag.String("block-id", "", "block id")
+	targetID := flag.String("target-id", "", "block-create or block-move target block id")
+	position := flag.String("position", "bottom", "block position: top, bottom, inner, inner-first")
+	blockStyle := flag.String("block-style", "paragraph", "text block style, or divider")
+	linkFrom := flag.Int("link-from", 0, "start of the linked run (UTF-16)")
+	linkTo := flag.Int("link-to", 0, "end of the linked run (UTF-16)")
+	linkURL := flag.String("link-url", "", "link address")
 	flag.Parse()
 
 	validActions := map[string]bool{
@@ -95,6 +102,9 @@ func run() error {
 		"object-collection-sort":        true,
 		"template-create-from-object":   true,
 		"template-clone":                true,
+		"block-create":                  true,
+		"block-move":                    true,
+		"block-set-link":                true,
 	}
 	if !validActions[*action] {
 		return fmt.Errorf("unsupported --action %q", *action)
@@ -175,6 +185,12 @@ func run() error {
 		return runTemplateCreateFromObject(client, token, *objectID, *spaceID, *timeout)
 	case "template-clone":
 		return runTemplateClone(client, token, *objectID, *spaceID, *timeout)
+	case "block-create":
+		return runBlockCreate(client, token, *objectID, *targetID, *position, *blockStyle, *text, *timeout)
+	case "block-move":
+		return runBlockMove(client, token, *objectID, splitCSV(*idsCSV), *targetID, *position, *timeout)
+	case "block-set-link":
+		return runBlockSetLink(client, token, *objectID, *blockID, *text, *linkFrom, *linkTo, *linkURL, *timeout)
 	default:
 		return fmt.Errorf("unsupported action %q", *action)
 	}
@@ -382,7 +398,8 @@ func runObjectCreateRelationOption(
 			Fields: map[string]*types.Value{
 				"name":        stringValue(name),
 				"relationKey": stringValue(relationKey),
-				"color":       stringValue(color),
+				// The option color relation in anytype-heart's bundle.
+				"relationOptionColor": stringValue(color),
 			},
 		},
 	})
@@ -1557,6 +1574,7 @@ func inspectObjectView(objectID string, view *model.ObjectView) map[string]any {
 	output["block_count"] = len(view.Blocks)
 	output["block_kinds"] = collectBlockKinds(view)
 	output["text_blocks"] = collectTextBlocks(view)
+	output["block_tree"] = collectBlockTree(view)
 	output["file_blocks"] = collectFileBlocks(view)
 	output["dataviews"] = collectDataviews(view)
 	return output
@@ -2242,4 +2260,252 @@ func writeJSON(value any) error {
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(value)
+}
+
+// collectBlockTree lists every block with its children, so a check can see
+// where content sits (under the root or a layout block) and how it nests.
+func collectBlockTree(view *model.ObjectView) []map[string]any {
+	if view == nil {
+		return nil
+	}
+	out := []map[string]any{}
+	for _, block := range view.Blocks {
+		if block == nil || block.Id == "" {
+			continue
+		}
+		children := block.ChildrenIds
+		if children == nil {
+			children = []string{}
+		}
+		entry := map[string]any{
+			"id":           block.Id,
+			"children_ids": children,
+		}
+		switch {
+		case block.GetText() != nil:
+			text := block.GetText()
+			entry["kind"] = "text"
+			entry["text"] = text.Text
+			entry["style"] = text.Style.String()
+			entry["checked"] = text.Checked
+			marks := []map[string]any{}
+			if text.Marks != nil {
+				for _, mark := range text.Marks.Marks {
+					if mark == nil || mark.Range == nil {
+						continue
+					}
+					marks = append(marks, map[string]any{
+						"type":  mark.Type.String(),
+						"from":  mark.Range.From,
+						"to":    mark.Range.To,
+						"param": mark.Param,
+					})
+				}
+			}
+			entry["marks"] = marks
+		case block.GetDiv() != nil:
+			entry["kind"] = "div"
+			entry["style"] = block.GetDiv().Style.String()
+		case block.GetLayout() != nil:
+			entry["kind"] = "layout"
+			entry["style"] = block.GetLayout().Style.String()
+		case block.GetSmartblock() != nil:
+			entry["kind"] = "smartblock"
+		default:
+			entry["kind"] = "other"
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
+func parseBlockPosition(position string) (model.BlockPosition, error) {
+	switch position {
+	case "top":
+		return model.Block_Top, nil
+	case "bottom":
+		return model.Block_Bottom, nil
+	case "inner":
+		return model.Block_Inner, nil
+	case "inner-first":
+		return model.Block_InnerFirst, nil
+	}
+	return model.Block_None, fmt.Errorf("unsupported --position %q", position)
+}
+
+func parseTextStyle(style string) (model.BlockContentTextStyle, error) {
+	switch style {
+	case "paragraph":
+		return model.BlockContentText_Paragraph, nil
+	case "header1":
+		return model.BlockContentText_Header1, nil
+	case "header2":
+		return model.BlockContentText_Header2, nil
+	case "header3":
+		return model.BlockContentText_Header3, nil
+	case "quote":
+		return model.BlockContentText_Quote, nil
+	case "code":
+		return model.BlockContentText_Code, nil
+	case "checkbox":
+		return model.BlockContentText_Checkbox, nil
+	case "marked":
+		return model.BlockContentText_Marked, nil
+	case "numbered":
+		return model.BlockContentText_Numbered, nil
+	case "toggle":
+		return model.BlockContentText_Toggle, nil
+	case "callout":
+		return model.BlockContentText_Callout, nil
+	}
+	return model.BlockContentText_Paragraph, fmt.Errorf("unsupported --block-style %q", style)
+}
+
+// runBlockCreate adds one text block, or a divider, next to or inside
+// targetID. With no target the block goes at the end of the page, under the
+// root, the way the official editor adds a block.
+func runBlockCreate(
+	client servicepb.ClientCommandsClient,
+	token string,
+	objectID string,
+	targetID string,
+	position string,
+	style string,
+	text string,
+	timeout time.Duration,
+) error {
+	if objectID == "" {
+		return errors.New("--object-id is required for block-create")
+	}
+	blockPosition, err := parseBlockPosition(position)
+	if err != nil {
+		return err
+	}
+	if targetID == "" {
+		targetID = objectID
+		blockPosition = model.Block_Inner
+	}
+	block := &model.Block{}
+	if style == "divider" {
+		block.Content = &model.BlockContentOfDiv{Div: &model.BlockContentDiv{Style: model.BlockContentDiv_Line}}
+	} else {
+		textStyle, err := parseTextStyle(style)
+		if err != nil {
+			return err
+		}
+		block.Content = &model.BlockContentOfText{Text: &model.BlockContentText{Text: text, Style: textStyle}}
+	}
+
+	ctx, cancel := authContext(token, timeout)
+	defer cancel()
+	response, err := client.BlockCreate(ctx, &pb.RpcBlockCreateRequest{
+		ContextId: objectID,
+		TargetId:  targetID,
+		Block:     block,
+		Position:  blockPosition,
+	})
+	if err != nil {
+		return fmt.Errorf("BlockCreate RPC failed: %w", err)
+	}
+	output := map[string]any{
+		"action":    "block-create",
+		"object_id": objectID,
+		"block_id":  response.BlockId,
+		"target_id": targetID,
+		"position":  position,
+		"style":     style,
+	}
+	if response.Error != nil && response.Error.Code.String() != "NULL" {
+		output["error_code"] = response.Error.Code.String()
+		output["error_description"] = response.Error.Description
+	}
+	return writeJSON(output)
+}
+
+func runBlockMove(
+	client servicepb.ClientCommandsClient,
+	token string,
+	objectID string,
+	blockIDs []string,
+	targetID string,
+	position string,
+	timeout time.Duration,
+) error {
+	if objectID == "" || len(blockIDs) == 0 || targetID == "" {
+		return errors.New("--object-id, --ids and --target-id are required for block-move")
+	}
+	blockPosition, err := parseBlockPosition(position)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := authContext(token, timeout)
+	defer cancel()
+	response, err := client.BlockListMoveToExistingObject(ctx, &pb.RpcBlockListMoveToExistingObjectRequest{
+		ContextId:       objectID,
+		BlockIds:        blockIDs,
+		TargetContextId: objectID,
+		DropTargetId:    targetID,
+		Position:        blockPosition,
+	})
+	if err != nil {
+		return fmt.Errorf("BlockListMoveToExistingObject RPC failed: %w", err)
+	}
+	output := map[string]any{
+		"action":    "block-move",
+		"object_id": objectID,
+		"block_ids": blockIDs,
+		"target_id": targetID,
+		"position":  position,
+	}
+	if response.Error != nil && response.Error.Code.String() != "NULL" {
+		output["error_code"] = response.Error.Code.String()
+		output["error_description"] = response.Error.Description
+	}
+	return writeJSON(output)
+}
+
+// runBlockSetLink sets a text block's text with a Link mark over one run,
+// as the official editor saves a block after a link is added.
+func runBlockSetLink(
+	client servicepb.ClientCommandsClient,
+	token string,
+	objectID string,
+	blockID string,
+	text string,
+	from int,
+	to int,
+	linkURL string,
+	timeout time.Duration,
+) error {
+	if objectID == "" || blockID == "" || text == "" || linkURL == "" || to <= from {
+		return errors.New("--object-id, --block-id, --text, --link-url and a non-empty --link-from/--link-to run are required for block-set-link")
+	}
+	ctx, cancel := authContext(token, timeout)
+	defer cancel()
+	response, err := client.BlockTextSetText(ctx, &pb.RpcBlockTextSetTextRequest{
+		ContextId: objectID,
+		BlockId:   blockID,
+		Text:      text,
+		Marks: &model.BlockContentTextMarks{Marks: []*model.BlockContentTextMark{{
+			Range: &model.Range{From: int32(from), To: int32(to)},
+			Type:  model.BlockContentTextMark_Link,
+			Param: linkURL,
+		}}},
+	})
+	if err != nil {
+		return fmt.Errorf("BlockTextSetText RPC failed: %w", err)
+	}
+	output := map[string]any{
+		"action":    "block-set-link",
+		"object_id": objectID,
+		"block_id":  blockID,
+		"from":      from,
+		"to":        to,
+		"url":       linkURL,
+	}
+	if response.Error != nil && response.Error.Code.String() != "NULL" {
+		output["error_code"] = response.Error.Code.String()
+		output["error_description"] = response.Error.Description
+	}
+	return writeJSON(output)
 }

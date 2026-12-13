@@ -1,0 +1,22 @@
+{
+  "object_id": "bafyreigbzekpun4fms7jz7i7264ng2tw5kobu4lcflmxyo4qwvfx5tgjgy",
+  "bulleted": "6b18830a4f41580001c463cb",
+  "numbered": "6b18830a4f41580001c463cc",
+  "toggle": "6b18830a4f41580001c463cd",
+  "nested": "6b18830a4f41580001c463ce",
+  "code": "6b18830a4f41580001c463cf",
+  "divider": "6b18830a4f41580001c463d0",
+  "linked": "6b18830a4f41580001c463d1",
+  "link_start": 41,
+  "link_end": 48,
+  "link_url": "https://example.org/phase66-official",
+  "expected_order": [
+    "6b18830a4f41580001c463cf",
+    "6b18830a4f41580001c463cb",
+    "6b18830a4f41580001c463cc",
+    "6b18830a4f41580001c463cd",
+    "6b18830a4f41580001c463ce",
+    "6b18830a4f41580001c463d0",
+    "6b18830a4f41580001c463d1"
+  ]
+}

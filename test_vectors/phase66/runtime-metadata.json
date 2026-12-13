@@ -1,0 +1,81 @@
+{
+  "captured_at": "2026-12-08T22:22:12.677549Z",
+  "scenario": "phase66 editor block kinds against the self-hosted official stack",
+  "git": {
+    "branch": "chore/deslop-ui",
+    "commit": "2dfb2edf8d656614f33ea7f0a33e4451fbbfa19c",
+    "dirty": true
+  },
+  "oracle_lock": {
+    "path": "docker/any-sync/oracle.lock.env",
+    "any_sync_versions": {
+      "ANY_SYNC_NODE_VERSION": "v0.10.5",
+      "ANY_SYNC_FILENODE_VERSION": "v0.10.6",
+      "ANY_SYNC_COORDINATOR_VERSION": "v0.8.4",
+      "ANY_SYNC_CONSENSUSNODE_VERSION": "v0.6.8"
+    },
+    "anytype_cli_image": "ghcr.io/anyproto/anytype-cli@sha256:3ca0666d05c6e248faf80ec5c35d5417b5b2cafc89b1b27687cc60a9b9d724ff",
+    "anytype_cli_tag": "0.1.12",
+    "anytype_cli_revision": "e39d5453dc854ad2afc02cbec20553d970660e23",
+    "resolved_image": "ghcr.io/anyproto/anytype-cli@sha256:3ca0666d05c6e248faf80ec5c35d5417b5b2cafc89b1b27687cc60a9b9d724ff"
+  },
+  "official_cli": {
+    "image_id": "sha256:ecda0ec3d9d6badce0fee8add23221ba81fee5182f387e6a785d303bb8cc43a0",
+    "repo_digest": "ghcr.io/anyproto/anytype-cli@sha256:3ca0666d05c6e248faf80ec5c35d5417b5b2cafc89b1b27687cc60a9b9d724ff",
+    "version": "0.1.12",
+    "revision": "e39d5453dc854ad2afc02cbec20553d970660e23",
+    "source": "https://github.com/anyproto/anytype-cli"
+  },
+  "docker_any_sync_env": {
+    "path": "docker/any-sync/.env",
+    "versions": {
+      "ANY_SYNC_NODE_VERSION": "v0.10.5",
+      "ANY_SYNC_FILENODE_VERSION": "v0.10.6",
+      "ANY_SYNC_COORDINATOR_VERSION": "v0.8.4",
+      "ANY_SYNC_CONSENSUSNODE_VERSION": "v0.6.8"
+    }
+  },
+  "network_config": {
+    "path": "/tmp/claude-1000/s/446547109921/scratchpad/heroes/manytype/oracle/tmp/tmp.N9QwtnzjWT/network.yml",
+    "sha256": "7086d6ecdc8071d67b7a2c9af83d458a30a5635337e6c01d4ca385cb55b2442f",
+    "mtime": "2026-12-08T22:20:42.413140Z",
+    "network_id": "N7MxvX2KLGKJraHgsuToh3qgAZxdUrbQqFjP8riJWj3AuQf4"
+  },
+  "binaries": {
+    "manytype_quic_ffi": {
+      "path": "rust/target/release/libmanytype_quic_ffi.so",
+      "exists": true,
+      "sha256": "ba149b119dfe524f3576356395e696e164700446b2f933f9e8a21e3064eb1aed",
+      "mtime": "2026-12-08T09:26:20.882725Z",
+      "size": 5101608
+    },
+    "manytype_server_debug": {
+      "path": "rust/target/debug/manytype_server",
+      "exists": true,
+      "sha256": "c11212f90a631256650d63d5ff16a0788bd34f85616372881a662aac74f3feca",
+      "mtime": "2026-12-08T09:25:59.933006Z",
+      "size": 124067984
+    },
+    "official_client_probe": {
+      "path": "/tmp/claude-1000/s/446547109921/scratchpad/heroes/manytype/oracle/tmp/tmp.N9QwtnzjWT/official_client_grpc_probe",
+      "exists": true,
+      "sha256": "b5aaef11b39df6f7907d045e2026081d2712f21c612813da1a7a13134f4d6f47",
+      "mtime": "2026-12-08T22:20:43.331825Z",
+      "size": 41607659
+    }
+  },
+  "artifacts": [
+    {
+      "path": "test_vectors/phase66/manytype_to_official_show.json",
+      "sha256": "103e86ed0ff4b82f880d65c0853883bfc4fc69343e52e0c4aeff898d656aae5c",
+      "mtime": "2026-12-08T22:22:02.618799Z",
+      "size": 46314
+    },
+    {
+      "path": "test_vectors/phase66/official_to_manytype_read.json",
+      "sha256": "7969646c9c4e0c2fe0f2d3b20b6fdc2cb52a51c102af1b87cfb10a00ac5b27f1",
+      "mtime": "2026-12-08T22:22:12.586164Z",
+      "size": 1512
+    }
+  ]
+}

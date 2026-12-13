@@ -1,0 +1,34 @@
+{
+  "captured_at": "2026-12-08T22:22:12.874141Z",
+  "scenario_started_at": "2026-12-08T22:20:47Z",
+  "scenario": "phase66 editor block kinds, both directions, self-hosted official stack",
+  "space_id": "bafyreifobqh43obj2lfx3t5tdlzzthazk6nuz5xe3hwxnqh4ngmkabebre.3mfhbqnuft621",
+  "manytype_to_official": {
+    "object_id": "bafyreiewkqttssdjjxuqmt2edvj2qvdxt2zndjrponr3acemk66dkk4sbi",
+    "checked": [
+      "bulleted (Marked)",
+      "numbered",
+      "toggle with a nested block",
+      "code",
+      "divider",
+      "text link mark",
+      "block move",
+      "content under the page root"
+    ],
+    "show_path": "test_vectors/phase66/manytype_to_official_show.json"
+  },
+  "official_to_manytype": {
+    "object_id": "bafyreigbzekpun4fms7jz7i7264ng2tw5kobu4lcflmxyo4qwvfx5tgjgy",
+    "checked": [
+      "bulleted (Marked)",
+      "numbered",
+      "toggle with a nested block",
+      "code",
+      "divider",
+      "text link mark",
+      "block move"
+    ],
+    "read_path": "test_vectors/phase66/official_to_manytype_read.json"
+  },
+  "success": true
+}
