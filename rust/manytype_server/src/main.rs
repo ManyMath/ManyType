@@ -136,6 +136,16 @@ async fn serve(config_path: PathBuf) -> Result<()> {
     let local_identity_keypair = Keypair::ed25519_from_bytes(libp2p_seed.as_mut_slice())
         .map_err(|e| anyhow::anyhow!("failed to derive libp2p identity from seed: {e}"))?;
     let local_peer_id_libp2p = local_identity_keypair.public().to_peer_id().to_string();
+    let network_address =
+        ed25519::ed25519_pubkey_to_network_address(&signing_key.verifying_key().to_bytes());
+    if config.network_id != network_address {
+        tracing::warn!(
+            event = "network_id_differs_from_address",
+            network_id = %config.network_id,
+            network_address = %network_address,
+            "official Anytype clients only accept a coordinator whose network_id is its network_address"
+        );
+    }
     let sync_state = sync_node::SharedSyncState::open_with_limit(
         &storage_paths.sync_root,
         config.limits.max_sync_state_bytes,
@@ -192,6 +202,7 @@ async fn serve(config_path: PathBuf) -> Result<()> {
         event = "server_ready",
         deployment_mode = ?config.deployment_mode,
         peer_id = %local_peer_id_libp2p,
+        network_address = %network_address,
         quic_listen = %config.quic_listen,
         health_listen = %config.health_listen
     );

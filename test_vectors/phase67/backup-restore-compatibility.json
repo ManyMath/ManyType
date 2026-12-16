@@ -1,0 +1,22 @@
+{
+  "scenario": "manytype_server shared by ManyType and the official client, then backup and restore",
+  "started_at": "2026-12-08T22:54:58Z",
+  "finished_at": "2026-12-08T22:56:36Z",
+  "anytype_cli_image": "ghcr.io/anyproto/anytype-cli@sha256:3ca0666d05c6e248faf80ec5c35d5417b5b2cafc89b1b27687cc60a9b9d724ff",
+  "manytype_server_revision": "23aa9865cfcb07a91cbb4229d99cc97e39ed053e",
+  "manytype_server_tree_dirty": false,
+  "server_peer_id": "12D3KooWK98A5qKRAA9qZccvoJLvcLu68PCFZLNfdd81iQLvHj6W",
+  "network_id": "N7EpN4LyPcoa5kQVy8Ryw7yBro7xNFTPKgePP7hseXqenQRx",
+  "manytype_space_id": "bafyreidti6evk2lxvpinicpbqxcomy2sqzavjymxork6cxhoopnsprzyum.puslveiovzy4",
+  "official_space_id": "bafyreiem7oi5pvoeoppn7yjfh6es5ymxhc4d6hd6p5hw3cldl35vt3fz2u.xt2oiheura20",
+  "official_object_id": "bafyreidzchbl2kts7esiaxpbdtdgxfvwj56tcgabku2ulrm5evl6ohsepe",
+  "checks": {
+    "manytype_lists_its_page_before_backup": true,
+    "official_device_1_reads_its_page": true,
+    "official_device_2_same_account_reads_the_page": true,
+    "backup_and_restore_onto_empty_storage": true,
+    "restored_server_keeps_peer_id": true,
+    "manytype_fresh_install_reads_its_page_after_restore": true,
+    "official_device_3_reads_its_page_after_restore": true
+  }
+}

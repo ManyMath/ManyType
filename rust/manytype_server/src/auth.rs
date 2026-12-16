@@ -81,12 +81,15 @@ impl<'a> AuthenticatedPeer<'a> {
         &self.account_identity
     }
 
+    /// A test principal whose account is derived from its peer id, so two
+    /// test peers are two accounts. Use [`Self::for_test_with_account`] for
+    /// two devices of one account.
     #[cfg(test)]
     pub(crate) fn for_test(peer_id: &'a str) -> Self {
         assert!(!peer_id.is_empty());
         Self {
             peer_id,
-            account_identity: [0; 32],
+            account_identity: test_account_for_peer(peer_id),
         }
     }
 
@@ -98,6 +101,15 @@ impl<'a> AuthenticatedPeer<'a> {
             account_identity,
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) fn test_account_for_peer(peer_id: &str) -> [u8; 32] {
+    let mut account = [0u8; 32];
+    for (index, byte) in peer_id.bytes().enumerate() {
+        account[index % 32] ^= byte.rotate_left((index / 32) as u32);
+    }
+    account
 }
 
 #[cfg(test)]

@@ -720,7 +720,9 @@ impl SharedSyncState {
         let authorized = state
             .get(space_id)
             .is_some_and(|space| space_is_owned_by(space, authenticated_peer));
-        anyhow::ensure!(authorized, "space access denied");
+        if !authorized {
+            return Err(SpaceAccessDenied.into());
+        }
         Ok(())
     }
 
@@ -1046,9 +1048,26 @@ fn ensure_schema(db: &Database) -> Result<()> {
     Ok(())
 }
 
+/// The caller may not use this space, or it does not exist. Both cases are
+/// reported the same way so a caller cannot learn which spaces exist.
+#[derive(Debug)]
+pub struct SpaceAccessDenied;
+
+impl std::fmt::Display for SpaceAccessDenied {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("space access denied")
+    }
+}
+
+impl std::error::Error for SpaceAccessDenied {}
+
+/// A space belongs to the account that first claimed it. Any device of that
+/// account may use it: the connection handshake proves the account key, so a
+/// second device (such as the official client with its own device key, or a
+/// ManyType install) is the same owner. Other accounts are refused. The
+/// first device's peer id stays recorded as the claim's origin.
 fn space_is_owned_by(space: &SpaceState, authenticated_peer: &AuthenticatedPeer<'_>) -> bool {
     !space.owner_peer_id.is_empty()
-        && space.owner_peer_id == authenticated_peer.id()
         && space.owner_account_identity.as_ref() == Some(authenticated_peer.account_identity())
 }
 
@@ -1786,7 +1805,10 @@ mod tests {
         );
         let snapshot = reopened.read().unwrap();
         assert_eq!(snapshot["space-1"].owner_peer_id, "peer-1");
-        assert_eq!(snapshot["space-1"].owner_account_identity, Some([0; 32]));
+        assert_eq!(
+            snapshot["space-1"].owner_account_identity,
+            Some(crate::auth::test_account_for_peer("peer-1"))
+        );
     }
 
     #[test]

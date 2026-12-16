@@ -2312,8 +2312,8 @@ mod tests {
         let (space_id, space_header, _) =
             make_space_header_with_receipt(&sync_state, 4, &owner_peer_id);
         let other_peer_id = test_remote_peer_id(11);
-        let other_peer = remote_peer(&other_peer_id, 4);
-        let account_key = ed25519::signing_key_from_seed(&[4; 32]);
+        let other_peer = remote_peer(&other_peer_id, 5);
+        let account_key = ed25519::signing_key_from_seed(&[5; 32]);
         let account_identity = Key {
             r#type: KeyType::Ed25519Public as i32,
             data: account_key.verifying_key().to_bytes().to_vec(),
@@ -2344,15 +2344,59 @@ mod tests {
             &other_peer,
         );
 
+        // Another account's valid receipt cannot carry the owner's space.
+        let error = result.unwrap_err().to_string();
         assert!(
-            result
-                .unwrap_err()
-                .to_string()
-                .contains("space access denied")
+            error.contains("does not match authenticated account"),
+            "{error}"
         );
         let state = sync_state.read().unwrap();
         assert_eq!(state[&space_id].owner_peer_id, owner_peer_id);
         assert!(state[&space_id].space_header.is_none());
+    }
+
+    #[test]
+    fn space_push_accepts_a_second_device_of_the_owner_account() {
+        let sync_state = new_shared_sync_state();
+        let owner_peer_id = test_remote_peer_id(10);
+        let (space_id, space_header, _) =
+            make_space_header_with_receipt(&sync_state, 4, &owner_peer_id);
+        let device_peer_id = test_remote_peer_id(12);
+        let device_peer = remote_peer(&device_peer_id, 4);
+        let account_key = ed25519::signing_key_from_seed(&[4; 32]);
+        let account_identity = Key {
+            r#type: KeyType::Ed25519Public as i32,
+            data: account_key.verifying_key().to_bytes().to_vec(),
+        }
+        .encode_to_vec();
+        let receipt = coordinator::build_signed_space_receipt(
+            &space_id,
+            &device_peer_id,
+            &account_identity,
+            &test_coordinator_config(),
+            &test_signing_key(),
+        )
+        .unwrap()
+        .encode_to_vec();
+
+        handle_space_push(
+            &SpacePushRequest {
+                payload: Some(SpacePayload {
+                    space_header: Some(space_header),
+                    ..Default::default()
+                }),
+                credential: receipt,
+            }
+            .encode_to_vec(),
+            &sync_state,
+            &test_coordinator_config(),
+            &test_signing_key(),
+            &device_peer,
+        )
+        .unwrap();
+        let state = sync_state.read().unwrap();
+        assert_eq!(state[&space_id].owner_peer_id, owner_peer_id);
+        assert!(state[&space_id].space_header.is_some());
     }
 
     #[test]

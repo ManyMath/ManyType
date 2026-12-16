@@ -93,7 +93,35 @@ bash scripts/self_hosted_oracle_preflight.sh
 ```
 
 Without the pin step, `make start` resolves the `prod` any-sync versions
-and the preflight rejects the stack.
+and the preflight rejects the stack. If the stack runs under another compose
+project name, export `COMPOSE_PROJECT_NAME` and the preflight and the file
+round-trip test look for that project's containers.
+
+## Official client harnesses
+
+Each harness records what it saw under `test_vectors/<phase>/`.
+
+- `scripts/phase42_bidirectional_harness.sh`: twelve scenarios between
+  ManyType and the official anytype-cli on the oracle stack, in both
+  directions (blocks, statuses and tags with option colors, collections,
+  file relations, templates).
+- `scripts/phase66_block_kinds_harness.sh`: lists, toggles with nested
+  blocks, code, dividers, text links and block moves, in both directions on
+  the oracle stack.
+- `scripts/phase67_server_backup_restore_harness.sh`: needs no oracle stack.
+  ManyType and the official anytype-cli use one manytype_server at once, a
+  second official device of the same account reads the account's page, and
+  after an offline backup restored onto empty storage a fresh ManyType
+  install and a third official device each read their page again.
+
+Not covered yet, because it does not work: one account used by both
+ManyType and the official client. From the same recovery phrase, ManyType
+signs as the key at `m/44'/2046'/0'` and uses `m/44'/2046'/0'/0'` as its
+peer key, while Anytype signs as `m/44'/2046'/0'/0'` (with `m/44'/2046'/0'`
+as its master key) and uses a random device peer key. The two clients are
+therefore different accounts to the network. Anytype also keeps an account's
+spaces in a tech space with per-space read keys, which ManyType does not
+read, so ManyType cannot open an account created by an official client.
 
 ## CI
 

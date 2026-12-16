@@ -34,15 +34,19 @@ private-canary boundary.
    - is signed by its embedded Ed25519 account key;
    - contains the account key proven by the credential handshake; and
    - has the expected content-addressed ID and base36 replication suffix.
-5. The first authenticated peer ID and account identity are persisted together
-   as the immutable owner principal. Repeating the claim as that exact pair is
-   idempotent; changing either identity is rejected, including after restart or
-   backup/restore.
+5. The first authenticated account identity is persisted as the immutable
+   owner, with the peer ID that made the claim recorded beside it. Any device
+   that proves that account in the credential handshake is the owner, so the
+   official client (which uses its own random device key) and ManyType can
+   share an account's spaces. A claim by any other account is rejected,
+   including after restart or backup/restore.
 
 ## Current authorization model
 
-Authorization is conservative: the persisted account/peer owner
-pair is the only principal allowed to access a private space. Sync schema v1
+Authorization is conservative: the persisted owner account is the only
+principal allowed to access a private space. Every device of that account is
+admitted; in `private_canary` mode each device must also appear in
+`allowed_principals` as its own peer/account pair before it can connect. Sync schema v1
 peer-only owners are rejected rather than migrated without proof of the account
 binding.
 
@@ -53,8 +57,8 @@ binding.
 - Private block checks conceal existence from other peers. Private block reads,
   uploads, binding, deletion requests, and usage details require ownership.
 - `SpaceStatusCheck` reports an unauthorized or unknown space as not existing.
-- Account-level file usage contains only spaces owned by the authenticated peer.
-- Marking a space shared does not currently grant another peer access. Persisted
+- Account-level file usage contains only spaces owned by the authenticated account.
+- Marking a space shared does not currently grant another account access. Persisted
   ACL membership evaluation is not implemented yet.
 
 Two capability-style invite operations are intentional exceptions:
@@ -70,12 +74,12 @@ is one reason public deployment remains disabled.
 
 | STRIDE area | Current control | Remaining exposure |
 | --- | --- | --- |
-| Spoofing | libp2p TLS peer authentication plus an account-signed credential handshake; allowlists and durable space ownership bind the complete pair | No account/device enrollment, recovery, rotation, or revocation workflow |
+| Spoofing | libp2p TLS peer authentication plus an account-signed credential handshake; allowlists bind the complete peer/account pair and durable space ownership binds the account | No account/device enrollment, recovery, rotation, or revocation workflow |
 | Tampering | Signed and content-addressed space headers; immutable first owner; receipt validation; owner checks before scoped mutations | ACL record signatures and semantic permissions need complete validation; delete RPCs are stubs |
 | Repudiation | Structured tracing records method-level activity | No durable, principal-bound security audit log or retention policy |
 | Information disclosure | Owner-only reads; hidden space status and private blob availability | Public invite CIDs are bearer capabilities; metadata/log review and ACL member reads remain incomplete |
 | Denial of service | Bounded connection/stream setup and complete-frame I/O deadlines; transport idle timeout; bounded handshakes, messages, blobs, connections, streams, logical sync state, and file-index metadata | No per-principal request/CPU budget; an allowed peer can sustain complete-frame or control traffic; transient collection limits, physical database-size quota, and production capacity evidence remain incomplete |
-| Elevation of privilege | Header account binding and immutable account/peer ownership close first-claim, cross-pair, and ownership-replacement paths | No persisted ACL evaluator for readers/writers, invite redemption, revocation, or device authorization |
+| Elevation of privilege | Header account binding and immutable account ownership close first-claim, cross-account, and ownership-replacement paths | No persisted ACL evaluator for readers/writers, invite redemption, revocation, or device authorization |
 
 ## Public-deployment blockers
 

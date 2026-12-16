@@ -1,12 +1,15 @@
 # Private canary only. Production mode is deliberately rejected by the binary.
 deployment_mode = "private_canary"
+# Official Anytype clients need this to be the server's network address, which
+# the server_ready log event reports after the first start.
 network_id = "manytype-private-canary"
 quic_listen = "0.0.0.0:33020"
 health_listen = "127.0.0.1:33021"
 data_dir = "DATA_DIR"
 
-# Same-phrase devices currently derive the same transport peer identity. Each
-# admitted connection must match one complete principal pair exactly.
+# Each admitted connection must match one complete principal pair exactly.
+# ManyType devices sharing a recovery phrase share one peer ID; each official
+# Anytype client device has its own peer ID and needs its own table.
 [[allowed_principals]]
 peer_id = "ACCOUNT_DEVICE_PEER_ID"
 account_identity = "ACCOUNT_IDENTITY_HEX"

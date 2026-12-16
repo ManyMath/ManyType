@@ -13,10 +13,11 @@ use crate::consensus;
 use crate::coordinator::{self, CoordinatorConfig};
 use crate::deadline::{self, DeadlineStage};
 use crate::file_node;
+use crate::storage::sync_state::SpaceAccessDenied;
 use crate::sync_node::{self, SharedSyncState};
 use manytype_proto::filesync;
-use manytype_proto::spacesync::ObjectSyncMessage;
 use manytype_proto::spacesync::StoreKeyValue;
+use manytype_proto::spacesync::{self, ObjectSyncMessage};
 use manytype_proto::treechange::{self, TreeSyncMessage};
 
 /// Shared server state passed to all RPC handlers.
@@ -54,12 +55,23 @@ impl fmt::Display for RpcError {
 impl std::error::Error for RpcError {}
 
 /// The Any-Sync error code for a handler failure, or 0 when it has none.
-fn rpc_error_code(error: &anyhow::Error) -> u64 {
+///
+/// A space sync call on a space the caller may not use answers "space is
+/// missing", as an official node does for a space it does not hold. That is
+/// what makes an official client push a new space, and it reveals nothing
+/// about spaces owned by other accounts.
+fn rpc_error_code(method: &str, error: &anyhow::Error) -> u64 {
     error
         .chain()
         .find_map(|cause| {
             if let Some(error) = cause.downcast_ref::<RpcError>() {
                 return Some(error.code);
+            }
+            if cause.is::<SpaceAccessDenied>() && method.starts_with("/spacesync.SpaceSync/") {
+                return Some(
+                    spacesync::ErrCodes::ErrorOffset as u64
+                        + spacesync::ErrCodes::SpaceMissing as u64,
+                );
             }
             cause
                 .downcast_ref::<file_node::FileNodeError>()
@@ -766,7 +778,7 @@ where
             stream,
             stream_id,
             &mut next_message_id,
-            rpc_error_code(error),
+            rpc_error_code(method, error),
             &error.to_string(),
         )
         .await?;
@@ -1290,6 +1302,25 @@ mod tests {
         handle.await.unwrap();
     }
 
+    #[test]
+    fn denied_space_sync_answers_space_missing_for_known_and_unknown_spaces() {
+        let state = test_state();
+        let known = state
+            .sync_state
+            .authorize_space("space-1", &other_peer())
+            .unwrap_err();
+        let unknown = state
+            .sync_state
+            .authorize_space("space-unknown", &other_peer())
+            .unwrap_err();
+        for error in [&known, &unknown] {
+            assert_eq!(rpc_error_code("/spacesync.SpaceSync/HeadSync", error), 101);
+            assert_eq!(rpc_error_code("/spacesync.SpaceSync/SpacePull", error), 101);
+            assert_eq!(rpc_error_code("/filesync.File/SpaceInfo", error), 0);
+        }
+        assert_eq!(known.to_string(), unknown.to_string());
+    }
+
     #[tokio::test]
     async fn failed_handler_writes_error_frame_and_keeps_stream_open() {
         use manytype_proto::spacesync::HeadSyncRequest;
@@ -1335,7 +1366,8 @@ mod tests {
         assert_eq!(frame.stream_id, 1);
         assert_eq!(frame.message_id, 1);
         let (code, error_text) = unmarshal_error(&frame.data);
-        assert_eq!(code, 0);
+        // "Space is missing", which makes an official client push its space.
+        assert_eq!(code, 101);
         assert!(error_text.contains("space access denied"));
 
         let (result, _server_stream) = handle.await.unwrap();

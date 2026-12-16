@@ -753,7 +753,7 @@ mod tests {
     }
 
     #[test]
-    fn space_sign_binds_the_first_claim_to_account_and_peer() {
+    fn space_sign_binds_the_first_claim_to_the_account() {
         let config = CoordinatorConfig {
             network_id: "manytype-dev".to_string(),
             peer_id: "test-peer".to_string(),
@@ -792,17 +792,23 @@ mod tests {
         )
         .unwrap();
 
-        let second_peer = handle_space_sign(
+        // A second device of the owner account (its own peer id, the same
+        // proven account key) is the same owner.
+        handle_space_sign(
             &request.encode_to_vec(),
             &config,
             &signing_key,
             &other_peer_for_owner_account(),
             &sync_state,
         )
-        .unwrap_err();
-        assert!(second_peer.to_string().contains("space access denied"));
+        .unwrap();
         assert!(sync_state.peer_owns_space(&space_id, &owner_peer()));
+        assert!(sync_state.peer_owns_space(&space_id, &other_peer_for_owner_account()));
         assert!(!sync_state.peer_owns_space(&space_id, &other_peer()));
+        assert_eq!(
+            sync_state.read().unwrap()[&space_id].owner_peer_id,
+            OWNER_PEER_ID
+        );
     }
 
     #[test]

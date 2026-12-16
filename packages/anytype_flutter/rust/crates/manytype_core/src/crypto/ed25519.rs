@@ -10,6 +10,37 @@ pub fn ed25519_pubkey_to_libp2p_peer_id(pubkey: &[u8; 32]) -> String {
     bs58::encode(payload).into_string()
 }
 
+/// Encode an Ed25519 public key as an any-sync network address (`N...`).
+///
+/// Official clients check that the coordinator's identity key encodes to the
+/// configured network id, so a self-hosted coordinator's network id must be
+/// this address. The format is base58 of a version byte (0xd3), the key and a
+/// little-endian CRC-16/XMODEM checksum of both.
+pub fn ed25519_pubkey_to_network_address(pubkey: &[u8; 32]) -> String {
+    const NETWORK_ADDRESS_VERSION: u8 = 0xd3;
+    let mut payload = Vec::with_capacity(35);
+    payload.push(NETWORK_ADDRESS_VERSION);
+    payload.extend_from_slice(pubkey);
+    let checksum = crc16_xmodem(&payload);
+    payload.extend_from_slice(&checksum.to_le_bytes());
+    bs58::encode(payload).into_string()
+}
+
+fn crc16_xmodem(data: &[u8]) -> u16 {
+    let mut crc: u16 = 0;
+    for &byte in data {
+        crc ^= u16::from(byte) << 8;
+        for _ in 0..8 {
+            crc = if crc & 0x8000 != 0 {
+                (crc << 1) ^ 0x1021
+            } else {
+                crc << 1
+            };
+        }
+    }
+    crc
+}
+
 /// Create an Ed25519 signing key from a 32-byte seed.
 pub fn signing_key_from_seed(seed: &[u8; 32]) -> SigningKey {
     SigningKey::from_bytes(seed)
@@ -99,6 +130,20 @@ mod tests {
         let message = b"anytype test message";
         let sig = sign(&sk, message);
         assert!(verify(&vk, message, &sig));
+    }
+
+    #[test]
+    fn test_network_address_matches_any_sync() {
+        // Reference values from any-sync's crypto.PubKey.Network().
+        for (byte, expected) in [
+            (6u8, "N7EpN4LyPcoa5kQVy8Ryw7yBro7xNFTPKgePP7hseXqenQRx"),
+            (7u8, "N9QNrWUuCCr7Vxw7FoSZrkfVUzSu5nu7Wmbn7zMHtUi67yKJ"),
+        ] {
+            let pubkey = signing_key_from_seed(&[byte; 32])
+                .verifying_key()
+                .to_bytes();
+            assert_eq!(ed25519_pubkey_to_network_address(&pubkey), expected);
+        }
     }
 
     #[test]

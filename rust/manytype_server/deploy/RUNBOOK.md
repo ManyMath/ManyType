@@ -32,11 +32,12 @@ IDs and accounts from separate allowlists. The values are identifiers, not
 recovery phrases or private keys. Never put a recovery phrase, identity seed,
 or server `identity.key` in the configuration.
 
-This shared deterministic peer identity is what lets the current immutable
-owner check authorize devices A and B. A device with a distinct peer
-identity remains denied even if it proves the same account identity. Supporting
-that case requires an explicit authenticated device-admission or ownership
-transfer protocol; do not weaken the owner check to work around it.
+Space ownership is bound to the account identity, so every device that proves
+the owner account may use the account's spaces. The official Anytype client
+uses a random device key, so its peer ID differs from ManyType's even for the
+same account. To admit it in `private_canary` mode, add a second
+`[[allowed_principals]]` table with that device's peer ID and the same account
+identity. Devices that prove a different account remain denied.
 
 Use a host reachable only through the operator's private network or an IP
 allowlisted firewall. Permit inbound UDP/33020 only from the two device egress
@@ -89,6 +90,13 @@ closed with `stage=stream_read`. Timeout rejections are emitted as structured
 `reason=deadline_exceeded`. Do not raise a setup deadline above 60 seconds or
 the frame I/O deadline above 300 seconds; the configuration validator rejects
 larger values.
+
+The official Anytype client accepts a coordinator only when the network id
+equals the address of the coordinator's key. The `server_ready` event reports
+that value as `network_address`, and the server logs
+`network_id_differs_from_address` while `network_id` is anything else. After
+the first start, copy `network_address` into `network_id`, use the same value
+as `id` and `networkId` in the client network file, and restart.
 
 The first start creates `/var/lib/manytype/identity.key` once with mode `0600`.
 Changing or deleting it changes the server peer identity and invalidates the
