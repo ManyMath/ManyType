@@ -98,4 +98,83 @@ void main() {
     expect(find.bySemanticsLabel('Use Work'), findsOneWidget);
     expect(find.bySemanticsLabel('Use Personal'), findsOneWidget);
   });
+  testWidgets('importing a phrase already on this device changes nothing', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    await tester.binding.setSurfaceSize(const Size(800, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          accountsProvider.overrideWith(
+            (ref) async => <AccountSummary>[
+              AccountSummary(
+                id: 'work-id',
+                displayName: 'Work',
+                createdAt: DateTime.utc(2026, 7, 11),
+              ),
+            ],
+          ),
+          accountsControllerProvider.overrideWith(
+            (ref) => _KnownAccountController(ref, calls),
+          ),
+        ],
+        child: MWidgetsApp(
+          theme: manyTypeLightTheme(),
+          home: const OnboardingPage(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.text('Import phrase'));
+    await tester.pump();
+    await tester.enterText(
+      find.bySemanticsLabel('Recovery phrase').last,
+      'legal winner thank year wave sausage worth useful legal winner '
+      'thank yellow',
+    );
+    await tester.tap(find.text('Import account'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+
+    // Only the call that leaves an existing account alone was made.
+    expect(calls, <String>['createAndSelectIfNew']);
+    expect(
+      find.text(
+        'This account is already on this device. Go back and '
+        'choose it.',
+      ),
+      findsOneWidget,
+    );
+  });
+}
+
+/// Treats every phrase as one already on this device.
+class _KnownAccountController extends AccountsController {
+  _KnownAccountController(super.ref, this.calls);
+
+  final List<String> calls;
+
+  @override
+  Future<AccountProfile> createAndSelect({
+    required String mnemonic,
+    required String displayName,
+  }) async {
+    calls.add('createAndSelect');
+    throw StateError('would replace the existing account');
+  }
+
+  @override
+  Future<AccountProfile?> createAndSelectIfNew({
+    required String mnemonic,
+    required String displayName,
+    Set<String> excludedAccountIds = const <String>{},
+    bool pendingStarterTemplate = false,
+  }) async {
+    calls.add('createAndSelectIfNew');
+    return null;
+  }
 }

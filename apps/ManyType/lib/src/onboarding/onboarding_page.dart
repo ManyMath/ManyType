@@ -151,10 +151,17 @@ class OnboardingPage extends HookConsumerWidget {
           busy: busy.value || demoBusy,
           onCancel: () => mode.value = _Mode.pick,
           onImport: (name, mnemonic) => runGuarded(() async {
-            await ref
+            // A phrase already on this device must not replace that
+            // account's name and settings, so it is refused here.
+            final profile = await ref
                 .read(accountsControllerProvider)
-                .createAndSelect(mnemonic: mnemonic, displayName: name);
-          }, failure: 'Could not import the account. Try again.'),
+                .createAndSelectIfNew(mnemonic: mnemonic, displayName: name);
+            if (profile == null) {
+              error.value =
+                  'This account is already on this device. Go back and '
+                  'choose it.';
+            }
+          }, failure: 'Could not import the account.'),
         ),
         _Mode.pick when list.isNotEmpty => _AccountPickerCard(
           accounts: list,
