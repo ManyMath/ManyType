@@ -106,28 +106,43 @@ class ReplayedLink {
   const ReplayedLink({
     required this.start,
     required this.end,
-    required this.url,
+    this.url = '',
+    this.objectId,
   });
 
   final int start;
   final int end;
+
+  /// The web or mail address of a Link mark; empty for a link to an object.
   final String url;
+
+  /// The object an Object mark links to, or null for a web link.
+  final String? objectId;
+
+  bool get isObjectLink => objectId != null;
 }
 
-/// The Link marks of [text] as [ReplayedLink]s, clamped to the text and in
-/// order. Marks with no address or an empty range are left out.
+/// The Link and Object marks of [text] as [ReplayedLink]s, clamped to the
+/// text and in order. Marks with no target or an empty range are left out.
 List<ReplayedLink> linksOf(Block_Content_Text text) {
   final length = text.text.length;
   final links = <ReplayedLink>[
     for (final mark in text.marks.marks)
-      if (mark.type == Block_Content_Text_Mark_Type.Link &&
+      if ((mark.type == Block_Content_Text_Mark_Type.Link ||
+              mark.type == Block_Content_Text_Mark_Type.Object_) &&
           mark.param.isNotEmpty &&
           mark.range.from.clamp(0, length) < mark.range.to.clamp(0, length))
-        ReplayedLink(
-          start: mark.range.from.clamp(0, length),
-          end: mark.range.to.clamp(0, length),
-          url: mark.param,
-        ),
+        mark.type == Block_Content_Text_Mark_Type.Object_
+            ? ReplayedLink(
+                start: mark.range.from.clamp(0, length),
+                end: mark.range.to.clamp(0, length),
+                objectId: mark.param,
+              )
+            : ReplayedLink(
+                start: mark.range.from.clamp(0, length),
+                end: mark.range.to.clamp(0, length),
+                url: mark.param,
+              ),
   ]..sort((a, b) => a.start.compareTo(b.start));
   return links;
 }
@@ -357,14 +372,16 @@ class ReplayedObjectRelations {
 Future<ReplayedObjectRelations?> replayObjectRelations(
   ManytypeDatabase db,
   CliConfig config,
-  String objectId,
-) async {
+  String objectId, {
+  Identity? identityOverride,
+}) async {
   final changes = await db.getChangesForObject(objectId);
   if (changes.isEmpty) {
     return null;
   }
 
-  final identity = await Identity.fromMnemonic(config.mnemonic);
+  final identity =
+      identityOverride ?? await Identity.fromMnemonic(config.mnemonic);
   final accountPrivRaw = Uint8List(64)
     ..setRange(0, 32, identity.accountSeed)
     ..setRange(32, 64, identity.accountKeyPair.publicKey);

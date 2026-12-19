@@ -809,11 +809,12 @@ String? normalizeLinkAddress(String input) {
   return isAllowedLinkAddress(address) ? address : null;
 }
 
-/// Links characters [start] to [end] of block [blockId] to [url], or with
-/// a null [url] removes any link over that run, with a signed BlockUpdate
-/// that sets the block's marks. Other marks are kept, and links that
-/// overlap the run are replaced. Offline like [editOffline]. Only http,
-/// https and mailto addresses are accepted.
+/// Links characters [start] to [end] of block [blockId] to [url], or to
+/// the object [linkObjectId] with an Object mark as the official client
+/// writes links between objects, or with neither removes any link over that
+/// run, with a signed BlockUpdate that sets the block's marks. Other marks
+/// are kept, and links that overlap the run are replaced. Offline like
+/// [editOffline]. Only http, https and mailto addresses are accepted.
 Future<EditOfflineResult> setBlockLinkOffline(
   String objectId,
   ManytypeDatabase db,
@@ -822,10 +823,18 @@ Future<EditOfflineResult> setBlockLinkOffline(
   required int start,
   required int end,
   String? url,
+  String? linkObjectId,
   Identity? identityOverride,
 }) async {
   if (start < 0 || end <= start) {
     throw ArgumentError('The link needs a run of text: $start to $end');
+  }
+  if (url != null && linkObjectId != null) {
+    throw ArgumentError('A link goes to an address or an object, not both');
+  }
+  final target = linkObjectId?.trim();
+  if (target != null && target.isEmpty) {
+    throw ArgumentError.value(linkObjectId, 'linkObjectId', 'is empty');
   }
   final address = url?.trim();
   if (address != null && !isAllowedLinkAddress(address)) {
@@ -852,7 +861,8 @@ Future<EditOfflineResult> setBlockLinkOffline(
   }
   final marks = <Block_Content_Text_Mark>[
     for (final mark in block.text.marks.marks)
-      if (mark.type != Block_Content_Text_Mark_Type.Link ||
+      if ((mark.type != Block_Content_Text_Mark_Type.Link &&
+              mark.type != Block_Content_Text_Mark_Type.Object_) ||
           mark.range.to <= start ||
           mark.range.from >= end)
         mark,
@@ -861,6 +871,12 @@ Future<EditOfflineResult> setBlockLinkOffline(
         range: Range(from: start, to: end),
         type: Block_Content_Text_Mark_Type.Link,
         param: address,
+      ),
+    if (target != null)
+      Block_Content_Text_Mark(
+        range: Range(from: start, to: end),
+        type: Block_Content_Text_Mark_Type.Object_,
+        param: target,
       ),
   ];
   final event = Event_Message()
@@ -879,7 +895,11 @@ Future<EditOfflineResult> setBlockLinkOffline(
     objectId: objectId,
     blockId: blockId,
     changeId: changeId,
-    description: address == null ? 'unlink' : 'link',
+    description: address != null
+        ? 'link'
+        : target != null
+        ? 'link-object'
+        : 'unlink',
   );
 }
 
@@ -1070,6 +1090,7 @@ String _pageRootId(Map<String, Block> blocks, String objectId) {
 ///
 /// [blockId] defaults to a fresh [newBlockId]. A caller can pass its own,
 /// made with [newBlockId], to show the block before the write finishes.
+/// [checked] makes a checkbox that is already ticked.
 Future<InsertBlockResult> insertBlockOffline(
   String objectId,
   ManytypeDatabase db,
@@ -1079,8 +1100,12 @@ Future<InsertBlockResult> insertBlockOffline(
   String targetId = 'header',
   Block_Position position = Block_Position.Inner,
   String? blockId,
+  bool checked = false,
   Identity? identityOverride,
 }) async {
+  if (checked && kind != NewBlockKind.checkbox) {
+    throw ArgumentError.value(checked, 'checked', 'applies to checkboxes');
+  }
   if (!const {
     Block_Position.Top,
     Block_Position.Bottom,
@@ -1115,7 +1140,11 @@ Future<InsertBlockResult> insertBlockOffline(
   }
   blockId ??= newBlockId(kind);
   final newBlock = switch (kind) {
-    NewBlockKind.checkbox => createListBlock(blockId, text, checkbox: true),
+    NewBlockKind.checkbox => createListBlock(
+      blockId,
+      text,
+      checkbox: true,
+    )..text.checked = checked,
     NewBlockKind.numbered => createListBlock(blockId, text, numbered: true),
     NewBlockKind.toggle => createToggleBlock(blockId, text),
     NewBlockKind.quote => createQuoteBlock(blockId, text),
@@ -1313,6 +1342,64 @@ Future<MoveBlockResult> moveBlockOffline(
   return MoveBlockResult(
     objectId: objectId,
     blockId: blockId,
+    changeId: changeId,
+  );
+}
+
+/// Result of [collectionAddOffline].
+class CollectionAddResult {
+  const CollectionAddResult({
+    required this.collectionId,
+    required this.memberId,
+    required this.changeId,
+  });
+
+  final String collectionId;
+  final String memberId;
+
+  /// The new change, or null when [memberId] was already a member.
+  final String? changeId;
+}
+
+/// Offline variant of [editCommand]'s `collectionAddId` path: appends
+/// [memberId] to the end of the collection [collectionId] as one signed
+/// local change.
+/// Adding a member that is already there writes nothing.
+Future<CollectionAddResult> collectionAddOffline(
+  String collectionId,
+  ManytypeDatabase db,
+  CliConfig config, {
+  required String memberId,
+  Identity? identityOverride,
+}) async {
+  final write = await _ObjectWrite.open(
+    collectionId,
+    db,
+    config,
+    identityOverride: identityOverride,
+  );
+  final state = await _loadCollectionState(write.changes, write.treeKey);
+  if (state == null) {
+    throw StateError('Object $collectionId is not a collection');
+  }
+  if (state.memberIds.contains(memberId)) {
+    return CollectionAddResult(
+      collectionId: collectionId,
+      memberId: memberId,
+      changeId: null,
+    );
+  }
+  final changeId = await write.write([
+    // An empty afterId puts the member first, so name the last one.
+    buildStoreSliceUpdateAdd(
+      key: state.storeKey,
+      ids: [memberId],
+      afterId: state.memberIds.isEmpty ? '' : state.memberIds.last,
+    ),
+  ]);
+  return CollectionAddResult(
+    collectionId: collectionId,
+    memberId: memberId,
     changeId: changeId,
   );
 }

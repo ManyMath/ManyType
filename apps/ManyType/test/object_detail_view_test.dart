@@ -559,6 +559,44 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a type lists its objects without repeating the type', (
+    tester,
+  ) async {
+    objects = <ObjectMeta>[
+      ObjectMeta(
+        id: 'type',
+        name: 'Project',
+        types: const <String>['ot-objectType'],
+        details: const <String, String>{'uniqueKey': 'ot-project'},
+      ),
+      ObjectMeta(
+        id: 'page',
+        name: 'Fix the fence',
+        types: const <String>['ot-project'],
+      ),
+    ];
+    blocksById['type'] = <ReplayedBlockView>[title('Project')];
+    final selected = ValueNotifier<String>('type');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+
+    expect(find.text('Objects of this type'), findsOneWidget);
+    expect(find.text('Fix the fence'), findsOneWidget);
+    // Every row would carry the same page icon, which says nothing.
+    expect(
+      find.descendant(of: find.byType(MListTile), matching: find.byType(MIcon)),
+      findsNothing,
+    );
+    // Only the title says Project; the row under it does not.
+    expect(
+      find.descendant(
+        of: find.byType(MListTile),
+        matching: find.text('Project'),
+      ),
+      findsNothing,
+    );
+  });
+
   testWidgets('narrow property rows start at the left edge', (tester) async {
     relations = const ReplayedObjectRelations(
       objectId: 'a',

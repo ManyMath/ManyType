@@ -170,15 +170,14 @@ class HomePage extends HookConsumerWidget {
               if (demoState.status == GuestDemoStatus.preparing)
                 _WorkspaceNotice(
                   message:
-                      demoState.message ??
-                      'Preparing the editable demo page...',
+                      demoState.message ?? 'Preparing the demo workspace...',
                   busy: true,
                 )
               else if (demoState.status == GuestDemoStatus.failed)
                 _WorkspaceNotice(
                   message:
                       demoState.message ??
-                      'The demo page could not be prepared.',
+                      'The demo workspace could not be prepared.',
                   destructive: true,
                 ),
               Expanded(
@@ -248,6 +247,15 @@ class HomePage extends HookConsumerWidget {
                             section: section,
                             syncState: syncState,
                             showAccount: showAccount.value,
+                            selectedObjectId: selectedObjectId.value,
+                            onOpenObject: (id) {
+                              ref
+                                      .read(
+                                        pendingObjectSelectionProvider.notifier,
+                                      )
+                                      .state =
+                                  id;
+                            },
                             isLegacySharedDemo: isLegacySharedDemo,
                             collapsed: navigationCollapsed.value,
                             onToggleCollapsed: () => navigationCollapsed.value =
@@ -428,6 +436,8 @@ class _WorkspaceSidebar extends ConsumerWidget {
     required this.section,
     required this.syncState,
     required this.showAccount,
+    required this.selectedObjectId,
+    required this.onOpenObject,
     required this.isLegacySharedDemo,
     required this.collapsed,
     required this.onToggleCollapsed,
@@ -440,6 +450,8 @@ class _WorkspaceSidebar extends ConsumerWidget {
   final LibrarySection section;
   final SyncUiState syncState;
   final bool showAccount;
+  final String? selectedObjectId;
+  final ValueChanged<String> onOpenObject;
   final bool isLegacySharedDemo;
   final bool collapsed;
   final VoidCallback onToggleCollapsed;
@@ -453,6 +465,10 @@ class _WorkspaceSidebar extends ConsumerWidget {
     final objects =
         ref.watch(objectsProvider(spaceId)).valueOrNull ?? const <ObjectMeta>[];
     int count(LibrarySection value) => objectsForSection(objects, value).length;
+    final collections = <ObjectMeta>[
+      for (final meta in objects)
+        if (meta.isCollection && isPageObject(meta)) meta,
+    ];
 
     if (collapsed) {
       Widget sectionAction(LibrarySection value) {
@@ -578,6 +594,29 @@ class _WorkspaceSidebar extends ConsumerWidget {
                 selected: showAccount,
                 onTap: onShowAccount!,
               ),
+            if (collections.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 14),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    'Collections',
+                    style: theme.typography.caption.copyWith(
+                      color: theme.colors.mutedForeground,
+                    ),
+                  ),
+                ),
+              ),
+              for (final collection in collections)
+                _SidebarRow(
+                  icon: MIconData.folder,
+                  label: collection.displayName,
+                  count: collection.collectionMemberCount,
+                  selected: !showAccount && selectedObjectId == collection.id,
+                  onTap: () => onOpenObject(collection.id),
+                ),
+            ],
             const SizedBox(height: 14),
             if (isLegacySharedDemo)
               const MAlert(

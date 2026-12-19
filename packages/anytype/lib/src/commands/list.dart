@@ -26,7 +26,9 @@ class ObjectMeta {
   final Map<String, String> details;
   final bool isArchived;
   final bool isCollection;
-  final int collectionMemberCount;
+
+  /// The ids of a collection's members, in collection order.
+  final List<String> collectionMemberIds;
 
   ObjectMeta({
     required this.id,
@@ -35,8 +37,10 @@ class ObjectMeta {
     this.details = const {},
     this.isArchived = false,
     this.isCollection = false,
-    this.collectionMemberCount = 0,
+    this.collectionMemberIds = const [],
   });
+
+  int get collectionMemberCount => collectionMemberIds.length;
 
   String? get type => types.isEmpty ? null : types.first;
   String get displayType => isCollection
@@ -397,7 +401,7 @@ Future<ObjectMeta?> _extractObjectMeta(
     details: details,
     isArchived: details['isArchived'] == 'true',
     isCollection: collectionDataview != null,
-    collectionMemberCount: _collectionMemberCount(
+    collectionMemberIds: _collectionMemberIds(
       snapshot.collections.fields,
       collectionDataview,
     ),
@@ -462,15 +466,15 @@ Block_Content_Dataview? _findCollectionDataview(List<Block> blocks) {
   return null;
 }
 
-int _collectionMemberCount(
+List<String> _collectionMemberIds(
   Map<String, Value> collections,
   Block_Content_Dataview? dataview,
 ) {
   if (dataview == null) {
-    return 0;
+    return const <String>[];
   }
   final storeKey = resolveCollectionStoreKeyFromValues(dataview, collections);
-  return _readCollectionStringList(collections[storeKey]).length;
+  return _readCollectionStringList(collections[storeKey]);
 }
 
 List<String> _readCollectionStringList(Value? value) {

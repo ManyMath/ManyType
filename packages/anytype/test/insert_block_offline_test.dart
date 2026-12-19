@@ -201,6 +201,35 @@ void main() {
     expect(inserted.checked, isFalse);
   });
 
+  test('appends a checkbox that is already ticked', () async {
+    final created = await createCommand('Original text', db, config);
+
+    final result = await insertBlockOffline(
+      created.objectId,
+      db,
+      config,
+      text: 'Bought milk',
+      kind: NewBlockKind.checkbox,
+      checked: true,
+    );
+
+    final after = await replayObjectBlocks(db, config, created.objectId);
+    expect(
+      after!.blocks.singleWhere((b) => b.id == result.blockId).checked,
+      isTrue,
+    );
+    expect(
+      () => insertBlockOffline(
+        created.objectId,
+        db,
+        config,
+        text: 'Not a task',
+        checked: true,
+      ),
+      throwsArgumentError,
+    );
+  });
+
   test(
     'appends toggle/quote/callout/numbered blocks with distinct styles',
     () async {

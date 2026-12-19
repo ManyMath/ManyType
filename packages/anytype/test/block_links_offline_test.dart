@@ -168,6 +168,68 @@ void main() {
       );
     });
 
+    test('links a run of text to another object with an Object mark', () async {
+      final target = (await createCommand('Projects', db, config)).objectId;
+      await setBlockLinkOffline(
+        objectId,
+        db,
+        config,
+        blockId: blockId,
+        start: 9,
+        end: 13,
+        linkObjectId: target,
+      );
+      var links = (await block()).links;
+      expect(links.single.isObjectLink, isTrue);
+      expect(links.single.objectId, target);
+      expect(links.single.url, isEmpty);
+
+      // A web link over the same run replaces it, and unlinking clears it.
+      await setBlockLinkOffline(
+        objectId,
+        db,
+        config,
+        blockId: blockId,
+        start: 9,
+        end: 13,
+        url: 'https://example.org',
+      );
+      links = (await block()).links;
+      expect(links.single.isObjectLink, isFalse);
+      await setBlockLinkOffline(
+        objectId,
+        db,
+        config,
+        blockId: blockId,
+        start: 9,
+        end: 13,
+        linkObjectId: target,
+      );
+      await setBlockLinkOffline(
+        objectId,
+        db,
+        config,
+        blockId: blockId,
+        start: 9,
+        end: 13,
+      );
+      expect((await block()).links, isEmpty);
+
+      expect(
+        () => setBlockLinkOffline(
+          objectId,
+          db,
+          config,
+          blockId: blockId,
+          start: 0,
+          end: 4,
+          url: 'https://example.org',
+          linkObjectId: target,
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('removes a link and refuses unsafe addresses', () async {
       await setBlockLinkOffline(
         objectId,

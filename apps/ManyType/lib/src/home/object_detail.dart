@@ -30,6 +30,7 @@ import '../state/objects_providers.dart';
 import '../accounts/edit_account_field.dart';
 import 'delete_object.dart';
 import 'link_opener.dart';
+import 'option_colors.dart';
 import '../failure.dart';
 
 enum _EditorSaveState { idle, saving, saved, failed }
@@ -183,10 +184,19 @@ class ObjectDetailView extends HookConsumerWidget {
       );
     }
 
-    Future<void> openLink(String url) async {
-      final opened = await ref.read(linkOpenerProvider)(url);
+    Future<void> openLink(ReplayedLink link) async {
+      final target = link.objectId;
+      if (target != null) {
+        if (metas != null && !metas.any((m) => m.id == target)) {
+          linkProblem.value = 'The linked object is not in this workspace.';
+          return;
+        }
+        openObjectInApp(ref, target);
+        return;
+      }
+      final opened = await ref.read(linkOpenerProvider)(link.url);
       if (context.mounted) {
-        linkProblem.value = opened ? null : 'Could not open $url';
+        linkProblem.value = opened ? null : 'Could not open ${link.url}';
       }
     }
 
@@ -514,6 +524,12 @@ class ObjectDetailView extends HookConsumerWidget {
                                 context,
                               ).typography.headlineLarge,
                             ),
+                          if (meta != null && schemaMeta == null)
+                            _ObjectSummary(
+                              meta: meta,
+                              objectId: objectId,
+                              spaceId: spaceId,
+                            ),
                           const SizedBox(height: 20),
                           if (schemaMeta != null)
                           // Its own node, so a screen reader does not read
@@ -523,6 +539,10 @@ class ObjectDetailView extends HookConsumerWidget {
                               container: true,
                               child: _SchemaSummary(meta: schemaMeta),
                             ),
+                            if (isTypeObject(schemaMeta)) ...<Widget>[
+                              const SizedBox(height: 24),
+                              _TypeObjects(type: schemaMeta, spaceId: spaceId),
+                            ],
                             if (isRelationObject(schemaMeta) &&
                                 const <_RelationValueKind?>[
                                   _RelationValueKind.status,
@@ -546,6 +566,14 @@ class ObjectDetailView extends HookConsumerWidget {
                             )
                               if (!hidden.contains(bodyBlocks[index].id))
                                 bodyBlock(index),
+                            if (meta != null && meta.isCollection) ...<Widget>[
+                              const SizedBox(height: 12),
+                              _CollectionItems(
+                                collection: meta,
+                                spaceId: spaceId,
+                              ),
+                              const SizedBox(height: 12),
+                            ],
                             _AddBlockComposer(
                               objectId: objectId,
                               afterBlockId: topLevel.lastOrNull?.id,
@@ -976,6 +1004,31 @@ class _BlockFrame extends HookWidget {
           onPressed: onPressed,
         );
 
+    final visible = hovered.value || focusWithin.value;
+    // Out of the Tab order, so Tab still moves from block to block; screen
+    // readers still reach them, and the keyboard has Ctrl+Shift+arrows and
+    // Backspace.
+    final buttons = ExcludeFocus(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (controls.onAddLink != null)
+            button(
+              MIconData.link,
+              'Link selected text',
+              run(controls.onAddLink),
+            ),
+          button(MIconData.arrowUp, 'Move block up', run(controls.onMoveUp)),
+          button(
+            MIconData.arrowDown,
+            'Move block down',
+            run(controls.onMoveDown),
+          ),
+          button(MIconData.trash, 'Remove block', run(controls.onRemove)),
+        ],
+      ),
+    );
+
     return MouseRegion(
       onEnter: (_) => hovered.value = true,
       onExit: (_) => hovered.value = false,
@@ -983,55 +1036,43 @@ class _BlockFrame extends HookWidget {
         canRequestFocus: false,
         skipTraversal: true,
         onFocusChange: (value) => focusWithin.value = value,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Expanded(child: child),
-            const SizedBox(width: 4),
-            Padding(
-              padding: const EdgeInsets.only(top: 5),
-              // Kept in the layout so text does not shift when they appear.
-              // Out of the Tab order, so Tab still moves from block to
-              // block; screen readers still reach them, and the keyboard
-              // has Ctrl+Shift+arrows and Backspace.
-              child: Visibility.maintain(
-                visible: hovered.value || focusWithin.value,
-                child: ExcludeFocus(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      if (controls.onAddLink != null)
-                        button(
-                          MIconData.link,
-                          'Link selected text',
-                          run(controls.onAddLink),
-                        ),
-                      button(
-                        MIconData.arrowUp,
-                        'Move block up',
-                        run(controls.onMoveUp),
-                      ),
-                      button(
-                        MIconData.arrowDown,
-                        'Move block down',
-                        run(controls.onMoveDown),
-                      ),
-                      button(
-                        MIconData.trash,
-                        'Remove block',
-                        run(controls.onRemove),
-                      ),
-                    ],
-                  ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // On a narrow screen a column kept free for the controls would
+            // squeeze the text, so they show under the block while it has
+            // focus instead.
+            if (constraints.maxWidth < _blockControlsBesideMinWidth) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  child,
+                  if (visible)
+                    Align(alignment: Alignment.centerRight, child: buttons),
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(child: child),
+                const SizedBox(width: 4),
+                Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  // Kept in the layout so text does not shift when they
+                  // appear.
+                  child: Visibility.maintain(visible: visible, child: buttons),
                 ),
-              ),
-            ),
-          ],
+              ],
+            );
+          },
         ),
       ),
     );
   }
 }
+
+/// The narrowest block that keeps its controls in a column beside it.
+const double _blockControlsBesideMinWidth = 480;
 
 /// The EditableText behind [node], for reading and setting the selection.
 /// MTextField keeps its text controller private.
@@ -1098,7 +1139,7 @@ class _EditableBlock extends HookWidget {
     String? url,
   )?
   onLink;
-  final Future<void> Function(String url)? onOpenLink;
+  final Future<void> Function(ReplayedLink link)? onOpenLink;
   final _BlockControlCallbacks? controls;
 
   /// Non-null for a toggle: whether its contents are shown.
@@ -1325,7 +1366,13 @@ class _EditableBlock extends HookWidget {
       textInputAction: title ? TextInputAction.done : null,
       onSubmitted: commit,
       style: MTextFieldStyleDelta(
-        minHeight: title ? 62 : 42,
+        // Code is set smaller than body text, so it does not take the
+        // body's minimum height and sit on an empty line.
+        minHeight: title
+            ? 62
+            : isCode
+            ? 0
+            : 42,
         padding: EdgeInsets.symmetric(
           horizontal: title ? 4 : 8,
           vertical: title ? 8 : 6,
@@ -1461,7 +1508,7 @@ class _BlockLinks extends StatelessWidget {
   const _BlockLinks({required this.block, this.onOpen, this.onRemove});
 
   final ReplayedBlockView block;
-  final Future<void> Function(String url)? onOpen;
+  final Future<void> Function(ReplayedLink link)? onOpen;
   final Future<void> Function(ReplayedLink link)? onRemove;
 
   @override
@@ -1480,7 +1527,7 @@ class _BlockLinks extends StatelessWidget {
                 MButton(
                   variant: MButtonVariant.ghost,
                   size: MButtonSize.xs,
-                  onPressed: onOpen == null ? null : () => onOpen!(link.url),
+                  onPressed: onOpen == null ? null : () => onOpen!(link),
                   child: Text(
                     'Open ${block.text.substring(link.start, link.end)}',
                     style: theme.typography.bodySmall.copyWith(
@@ -2277,7 +2324,7 @@ class _PropertyRow extends HookConsumerWidget {
           MPropertyRow(
             label: label,
             layout: MPropertyRowLayout.inline,
-            value: Text(_formatRelationValue(view, objectLabels: objectLabels)),
+            value: _RelationValueView(view: view, objectLabels: objectLabels),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
@@ -2714,6 +2761,329 @@ class _OptionRow extends HookConsumerWidget {
           const SizedBox(height: 8),
           MAlert(variant: MAlertVariant.destructive, message: error.value!),
         ],
+      ],
+    );
+  }
+}
+
+/// Opens [objectId] in the editor, from wherever in the app it was linked.
+void openObjectInApp(WidgetRef ref, String objectId) {
+  ref.read(pendingObjectSelectionProvider.notifier).state = objectId;
+}
+
+/// A property value as it reads best: coloured labels for a status or
+/// tags, a link for an object, and plain text for the rest.
+class _RelationValueView extends ConsumerWidget {
+  const _RelationValueView({required this.view, required this.objectLabels});
+
+  final ReplayedRelationView view;
+  final Map<String, ObjectMeta> objectLabels;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    switch (view.format) {
+      case RelationFormat.status when view.statusName != null:
+        return OptionBadge(name: view.statusName!, color: view.statusColor);
+      case RelationFormat.tag when view.tagOptions.isNotEmpty:
+        return Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: <Widget>[
+            for (final option in view.tagOptions)
+              OptionBadge(
+                name: option.name ?? 'Unavailable tag',
+                color: option.color,
+              ),
+          ],
+        );
+      case RelationFormat.object:
+        final target = objectLabels[view.objectIdValue];
+        if (target != null) {
+          return _ObjectLinkButton(target: target);
+        }
+      default:
+    }
+    return Text(_formatRelationValue(view, objectLabels: objectLabels));
+  }
+}
+
+class _ObjectLinkButton extends ConsumerWidget {
+  const _ObjectLinkButton({required this.target, this.prefix = ''});
+
+  final ObjectMeta target;
+  final String prefix;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = MTheme.of(context);
+    return Align(
+      alignment: Alignment.centerLeft,
+      widthFactor: 1,
+      heightFactor: 1,
+      child: MButton(
+        variant: MButtonVariant.ghost,
+        size: MButtonSize.xs,
+        semanticLabel: 'Open ${target.displayName}',
+        onPressed: () => openObjectInApp(ref, target.id),
+        child: Text(
+          '$prefix${target.displayName}',
+          overflow: TextOverflow.ellipsis,
+          style: theme.typography.bodySmall.copyWith(
+            color: theme.colors.primary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What an object is at a glance, under its title: its type, its status
+/// and tags, and the template it was made from.
+class _ObjectSummary extends ConsumerWidget {
+  const _ObjectSummary({
+    required this.meta,
+    required this.objectId,
+    required this.spaceId,
+  });
+
+  final ObjectMeta meta;
+  final String objectId;
+  final String spaceId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = MTheme.of(context);
+    final metas =
+        ref.watch(objectsProvider(spaceId)).valueOrNull ?? const <ObjectMeta>[];
+    final relations =
+        ref.watch(objectRelationsProvider(objectId)).valueOrNull?.relations ??
+        const <ReplayedRelationView>[];
+    final template = metas
+        .where((m) => m.id == meta.details['sourceObject'])
+        .firstOrNull;
+    final kind = friendlyObjectType(meta);
+    final chips = <Widget>[
+      if (kind != 'Page')
+        Text(
+          kind,
+          style: theme.typography.bodySmall.copyWith(
+            color: theme.colors.mutedForeground,
+          ),
+        ),
+      for (final view in relations)
+        if (view.format == RelationFormat.status && view.statusName != null)
+          OptionBadge(name: view.statusName!, color: view.statusColor)
+        else if (view.format == RelationFormat.tag)
+          for (final option in view.tagOptions)
+            if (option.name != null)
+              OptionBadge(name: option.name!, color: option.color),
+      for (final view in relations)
+        if ((view.format == RelationFormat.longtext ||
+                view.format == RelationFormat.shorttext) &&
+            (view.stringValue?.isNotEmpty ?? false) &&
+            view.stringValue!.length <= 60)
+          Text(
+            '${_humanizeKey(view.key)}: ${view.stringValue}',
+            style: theme.typography.bodySmall.copyWith(
+              color: theme.colors.mutedForeground,
+            ),
+          )
+        else if (view.format == RelationFormat.date && view.dateValue != null)
+          Text(
+            '${_humanizeKey(view.key)} ${_formatRelationValue(view)}',
+            style: theme.typography.bodySmall.copyWith(
+              color: theme.colors.mutedForeground,
+            ),
+          )
+        else if (view.format == RelationFormat.object)
+          if (metas.where((m) => m.id == view.objectIdValue).firstOrNull
+              case final target?)
+            _ObjectLinkButton(
+              target: target,
+              prefix: '${_humanizeKey(view.key)}: ',
+            ),
+    ];
+    if (chips.isEmpty && template == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Semantics(
+        container: true,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            ...chips,
+            if (template != null)
+              _ObjectLinkButton(
+                target: template,
+                prefix: 'Made from template: ',
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One object in a list of related objects: its name, type and status.
+class _ObjectListRow extends ConsumerWidget {
+  const _ObjectListRow({required this.meta, this.showType = true, super.key});
+
+  final ObjectMeta meta;
+  final bool showType;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status =
+        (ref.watch(objectRelationsProvider(meta.id)).valueOrNull?.relations ??
+                const <ReplayedRelationView>[])
+            .where(
+              (view) =>
+                  view.format == RelationFormat.status &&
+                  view.statusName != null,
+            )
+            .firstOrNull;
+    return MListTile(
+      title: Text(meta.displayName, overflow: TextOverflow.ellipsis),
+      subtitle: showType ? Text(friendlyObjectType(meta)) : null,
+      trailing: status == null
+          ? null
+          : OptionBadge(name: status.statusName!, color: status.statusColor),
+      semanticLabel: 'Open ${meta.displayName}',
+      onTap: () => openObjectInApp(ref, meta.id),
+      style: const MListTileStyleDelta(
+        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      ),
+    );
+  }
+}
+
+class _RelatedObjects extends StatelessWidget {
+  const _RelatedObjects({
+    required this.title,
+    required this.objects,
+    required this.empty,
+    this.showType = true,
+  });
+
+  final String title;
+  final List<ObjectMeta> objects;
+  final String empty;
+
+  /// Whether rows name their type. Under a type, every row has that type.
+  final bool showType;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = MTheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text(title, style: theme.typography.label),
+        ),
+        const SizedBox(height: 6),
+        if (objects.isEmpty)
+          Text(
+            empty,
+            style: theme.typography.bodySmall.copyWith(
+              color: theme.colors.mutedForeground,
+            ),
+          )
+        else
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: theme.colors.border),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (var i = 0; i < objects.length; i++) ...<Widget>[
+                  if (i > 0) const MDivider(),
+                  _ObjectListRow(
+                    key: ValueKey<String>(objects[i].id),
+                    meta: objects[i],
+                    showType: showType,
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A collection's members, in collection order, each one opening it.
+class _CollectionItems extends ConsumerWidget {
+  const _CollectionItems({required this.collection, required this.spaceId});
+
+  final ObjectMeta collection;
+  final String spaceId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final metas = <String, ObjectMeta>{
+      for (final meta
+          in ref.watch(objectsProvider(spaceId)).valueOrNull ??
+              const <ObjectMeta>[])
+        meta.id: meta,
+    };
+    final members = <ObjectMeta>[
+      for (final id in collection.collectionMemberIds)
+        if (metas[id] case final meta?) meta,
+    ];
+    return _RelatedObjects(
+      title: 'Items',
+      objects: members,
+      empty: 'This collection is empty.',
+    );
+  }
+}
+
+/// A type's templates and the objects that have it.
+class _TypeObjects extends ConsumerWidget {
+  const _TypeObjects({required this.type, required this.spaceId});
+
+  final ObjectMeta type;
+  final String spaceId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final key = type.details['uniqueKey'];
+    final metas =
+        ref.watch(objectsProvider(spaceId)).valueOrNull ?? const <ObjectMeta>[];
+    if (key == null || key.isEmpty) return const SizedBox.shrink();
+    final templates = <ObjectMeta>[
+      for (final meta in metas)
+        if (meta.types.contains('ot-template') &&
+            (meta.types.contains(key) ||
+                meta.details['targetObjectType'] == type.id))
+          meta,
+    ];
+    final objects = <ObjectMeta>[
+      for (final meta in metas)
+        if (isPageObject(meta) && meta.types.contains(key)) meta,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _RelatedObjects(
+          title: 'Templates',
+          objects: templates,
+          empty: 'No templates for this type.',
+          showType: false,
+        ),
+        const SizedBox(height: 20),
+        _RelatedObjects(
+          title: 'Objects of this type',
+          objects: objects,
+          empty: 'Nothing has this type yet.',
+          showType: false,
+        ),
       ],
     );
   }
