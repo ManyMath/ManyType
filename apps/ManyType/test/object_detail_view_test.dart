@@ -1125,7 +1125,103 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a link in block text opens and can be removed', (tester) async {
+  testWidgets('a link in block text reads as just the link', (tester) async {
+    insertGate = Completer<void>()..complete();
+    blocksById['a'] = <ReplayedBlockView>[
+      title('Page A'),
+      para(
+        'p',
+        'Read the docs',
+        links: const <ReplayedLink>[
+          ReplayedLink(start: 9, end: 13, url: 'https://example.org/docs'),
+        ],
+      ),
+      para('q', 'No links here'),
+    ];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+    final semantics = tester.ensureSemantics();
+
+    // A block with a link keeps the same width for its text as one without.
+    final fields = find.byWidgetPredicate(
+      (widget) => widget is MTextField && widget.semanticLabel == 'Text',
+    );
+    expect(
+      tester.getSize(fields.at(0)).width,
+      tester.getSize(fields.at(1)).width,
+    );
+
+    Finder removeButton() => find.byWidgetPredicate(
+      (w) => w is MIconButton && w.label == 'Remove link from docs',
+    );
+    bool removeShown() => tester
+        .widget<Visibility>(
+          find.ancestor(of: removeButton(), matching: find.byType(Visibility)),
+        )
+        .visible;
+
+    // Reading: the link row holds only the link, and the remove button
+    // waits with the other block controls, hidden until the block is
+    // hovered or focused but still in the semantics tree.
+    final linkRow = find.ancestor(
+      of: find.text('Open docs'),
+      matching: find.byType(Wrap),
+    );
+    expect(
+      find.descendant(of: linkRow, matching: find.byType(MIconButton)),
+      findsNothing,
+    );
+    expect(removeShown(), isFalse);
+    expect(find.bySemanticsLabel('Remove link from docs'), findsOneWidget);
+
+    await tester.tap(find.text('Open docs'));
+    await tester.pumpAndSettle();
+    expect(opened, <String>['https://example.org/docs']);
+
+    // Editing: focus in the block shows the control beside the others.
+    await tester.tap(fieldLabelled('Text').first);
+    await tester.pump();
+    expect(removeShown(), isTrue);
+    await tester.tap(removeButton());
+    await tester.pumpAndSettle();
+    expect(inserts, <String>['link:p:9-13=null']);
+    semantics.dispose();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('on a phone the remove-link control shows only while editing', (
+    tester,
+  ) async {
+    insertGate = Completer<void>()..complete();
+    blocksById['a'] = <ReplayedBlockView>[
+      title('Page A'),
+      para(
+        'p',
+        'Read the docs',
+        links: const <ReplayedLink>[
+          ReplayedLink(start: 9, end: 13, url: 'https://example.org/docs'),
+        ],
+      ),
+    ];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    await tester.pumpAndSettle();
+
+    Finder removeButton() => find.byWidgetPredicate(
+      (w) => w is MIconButton && w.label == 'Remove link from docs',
+    );
+    expect(find.text('Open docs'), findsOneWidget);
+    expect(removeButton(), findsNothing);
+    await tester.tap(fieldLabelled('Text'));
+    await tester.pump();
+    expect(removeButton(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Ctrl+K in a link offers to remove it', (tester) async {
     insertGate = Completer<void>()..complete();
     blocksById['a'] = <ReplayedBlockView>[
       title('Page A'),
@@ -1141,17 +1237,47 @@ void main() {
     addTearDown(selected.dispose);
     await pumpDetail(tester, selected);
 
-    await tester.tap(find.text('Open docs'));
-    await tester.pumpAndSettle();
-    expect(opened, <String>['https://example.org/docs']);
-
-    await tester.tap(
-      find.byWidgetPredicate(
-        (w) => w is MIconButton && w.label == 'Remove link from docs',
-      ),
+    final field = fieldLabelled('Text');
+    await tester.tap(field);
+    await tester.pump();
+    final editable = tester.state<EditableTextState>(field);
+    editable.widget.controller.selection = const TextSelection.collapsed(
+      offset: 11,
     );
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.text('Remove the link from "docs"?'), findsOneWidget);
+    await tester.tap(find.text('Remove link'));
     await tester.pumpAndSettle();
     expect(inserts, <String>['link:p:9-13=null']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a page with no summary does not open on a wide gap', (
+    tester,
+  ) async {
+    objects = <ObjectMeta>[
+      ObjectMeta(id: 'a', name: 'Page A', types: const <String>['ot-page']),
+    ];
+    blocksById['a'] = <ReplayedBlockView>[
+      title('Page A'),
+      para('p', 'First line'),
+    ];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+    await tester.pumpAndSettle();
+
+    Finder box(String label) => find.byWidgetPredicate(
+      (widget) => widget is MTextField && widget.semanticLabel == label,
+    );
+    final titleBottom = tester.getBottomLeft(box('Page title')).dy;
+    final firstTop = tester.getTopLeft(box('Text')).dy;
+    expect(firstTop - titleBottom, lessThanOrEqualTo(8));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Ctrl+K links the selected text to a web address', (

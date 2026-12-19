@@ -530,7 +530,11 @@ class ObjectDetailView extends HookConsumerWidget {
                               objectId: objectId,
                               spaceId: spaceId,
                             ),
-                          const SizedBox(height: 20),
+                          // The summary brings its own space below it, so a
+                          // page without one does not open on a wide gap.
+                          SizedBox(
+                            height: meta != null && schemaMeta == null ? 4 : 20,
+                          ),
                           if (schemaMeta != null)
                           // Its own node, so a screen reader does not read
                           // the key and format as part of the name field.
@@ -930,6 +934,7 @@ class _BlockControlCallbacks {
     this.onMoveUp,
     this.onMoveDown,
     this.onAddLink,
+    this.linkRemovals = const <_LinkRemoval>[],
   });
 
   final Future<void> Function() onRemove;
@@ -939,13 +944,19 @@ class _BlockControlCallbacks {
   /// Links the selected text. Null for blocks without text.
   final Future<void> Function()? onAddLink;
 
-  _BlockControlCallbacks withAddLink(Future<void> Function() onAddLink) =>
-      _BlockControlCallbacks(
-        onRemove: onRemove,
-        onMoveUp: onMoveUp,
-        onMoveDown: onMoveDown,
-        onAddLink: onAddLink,
-      );
+  /// One per link in the block's text.
+  final List<_LinkRemoval> linkRemovals;
+
+  _BlockControlCallbacks withLinks({
+    Future<void> Function()? onAddLink,
+    List<_LinkRemoval> linkRemovals = const <_LinkRemoval>[],
+  }) => _BlockControlCallbacks(
+    onRemove: onRemove,
+    onMoveUp: onMoveUp,
+    onMoveDown: onMoveDown,
+    onAddLink: onAddLink,
+    linkRemovals: linkRemovals,
+  );
 
   /// Ctrl+Shift+Up/Down (Cmd+Shift on macOS) moves the block.
   KeyEventResult handleMoveKey(KeyEvent event) {
@@ -967,6 +978,14 @@ class _BlockControlCallbacks {
     if (move != null) unawaited(move());
     return KeyEventResult.handled;
   }
+}
+
+/// Removes the link from [text], the linked characters of a block.
+class _LinkRemoval {
+  const _LinkRemoval({required this.text, required this.remove});
+
+  final String text;
+  final Future<void> Function() remove;
 }
 
 /// Wraps a block with its move and remove buttons, shown while the pointer
@@ -1008,25 +1027,43 @@ class _BlockFrame extends HookWidget {
     // Out of the Tab order, so Tab still moves from block to block; screen
     // readers still reach them, and the keyboard has Ctrl+Shift+arrows and
     // Backspace.
+    final blockButtons = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (controls.onAddLink != null)
+          button(MIconData.link, 'Link selected text', run(controls.onAddLink)),
+        button(MIconData.arrowUp, 'Move block up', run(controls.onMoveUp)),
+        button(
+          MIconData.arrowDown,
+          'Move block down',
+          run(controls.onMoveDown),
+        ),
+        button(MIconData.trash, 'Remove block', run(controls.onRemove)),
+      ],
+    );
     final buttons = ExcludeFocus(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          if (controls.onAddLink != null)
-            button(
-              MIconData.link,
-              'Link selected text',
-              run(controls.onAddLink),
+      child: controls.linkRemovals.isEmpty
+          ? blockButtons
+          // On a row of their own under the block's buttons, so a block
+          // with links keeps the same width for its text as the others.
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
+                blockButtons,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  children: <Widget>[
+                    for (final removal in controls.linkRemovals)
+                      button(
+                        MIconData.close,
+                        'Remove link from ${removal.text}',
+                        run(removal.remove),
+                      ),
+                  ],
+                ),
+              ],
             ),
-          button(MIconData.arrowUp, 'Move block up', run(controls.onMoveUp)),
-          button(
-            MIconData.arrowDown,
-            'Move block down',
-            run(controls.onMoveDown),
-          ),
-          button(MIconData.trash, 'Remove block', run(controls.onRemove)),
-        ],
-      ),
     );
 
     return MouseRegion(
@@ -1249,10 +1286,44 @@ class _EditableBlock extends HookWidget {
       return () => watched?.removeListener(remember);
     }, <Object?>[focusNode]);
 
+    // The link the caret sits in, when nothing is selected.
+    ReplayedLink? linkAtCaret() {
+      final caret = lastSelection.value;
+      if (caret == null || !caret.isValid || !caret.isCollapsed) return null;
+      return block.links
+          .where(
+            (link) =>
+                link.start <= caret.baseOffset && caret.baseOffset <= link.end,
+          )
+          .firstOrNull;
+    }
+
+    Future<void> removeLink(ReplayedLink link) async {
+      final onLink = this.onLink;
+      if (onLink == null) return;
+      await commit();
+      await onLink(block, link.start, link.end, null);
+    }
+
     Future<void> addLink() async {
       final onLink = this.onLink;
       final run = selectedRun();
-      if (onLink == null || run == null) return;
+      if (onLink == null) return;
+      if (run == null) {
+        // Ctrl+K in a link, with nothing selected, offers to remove it:
+        // the keyboard's way to the remove button beside the block.
+        final link = linkAtCaret();
+        if (link == null) return;
+        final confirmed = await showMConfirmDialog(
+          context,
+          title: 'Remove the link from "${_linkedText(block, link)}"?',
+          message: 'The text stays.',
+          confirmLabel: 'Remove link',
+        );
+        if (!confirmed || !context.mounted) return;
+        await removeLink(link);
+        return;
+      }
       final url = await promptEditAccountField(
         context,
         title: 'Link "${controller.value.substring(run.start, run.end)}"',
@@ -1395,21 +1466,24 @@ class _EditableBlock extends HookWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               styled,
-              _BlockLinks(
-                block: block,
-                onOpen: onOpenLink,
-                onRemove: onLink == null
-                    ? null
-                    : (link) => onLink(block, link.start, link.end, null),
-              ),
+              _BlockLinks(block: block, onOpen: onOpenLink),
             ],
           );
     final controls = this.controls;
     if (controls == null) return content;
     return _BlockFrame(
-      controls: onLink == null || selectedRun() == null
+      controls: onLink == null
           ? controls
-          : controls.withAddLink(addLink),
+          : controls.withLinks(
+              onAddLink: selectedRun() == null ? null : addLink,
+              linkRemovals: <_LinkRemoval>[
+                for (final link in block.links)
+                  _LinkRemoval(
+                    text: _linkedText(block, link),
+                    remove: () => removeLink(link),
+                  ),
+              ],
+            ),
       child: content,
     );
   }
@@ -1502,14 +1576,19 @@ class _EditableBlock extends HookWidget {
   }
 }
 
-/// The links in a block's text, each one a button that opens it and a
-/// button that removes it.
+/// The characters of [block] that [link] covers.
+String _linkedText(ReplayedBlockView block, ReplayedLink link) {
+  final end = link.end.clamp(0, block.text.length);
+  return block.text.substring(link.start.clamp(0, end), end);
+}
+
+/// The links in a block's text, each one a button that opens it. Removing
+/// a link is one of the block's controls, so reading shows only the links.
 class _BlockLinks extends StatelessWidget {
-  const _BlockLinks({required this.block, this.onOpen, this.onRemove});
+  const _BlockLinks({required this.block, this.onOpen});
 
   final ReplayedBlockView block;
   final Future<void> Function(ReplayedLink link)? onOpen;
-  final Future<void> Function(ReplayedLink link)? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -1521,31 +1600,16 @@ class _BlockLinks extends StatelessWidget {
         runSpacing: 4,
         children: <Widget>[
           for (final link in block.links)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                MButton(
-                  variant: MButtonVariant.ghost,
-                  size: MButtonSize.xs,
-                  onPressed: onOpen == null ? null : () => onOpen!(link),
-                  child: Text(
-                    'Open ${block.text.substring(link.start, link.end)}',
-                    style: theme.typography.bodySmall.copyWith(
-                      color: theme.colors.primary,
-                    ),
-                  ),
+            MButton(
+              variant: MButtonVariant.ghost,
+              size: MButtonSize.xs,
+              onPressed: onOpen == null ? null : () => onOpen!(link),
+              child: Text(
+                'Open ${_linkedText(block, link)}',
+                style: theme.typography.bodySmall.copyWith(
+                  color: theme.colors.primary,
                 ),
-                if (onRemove != null)
-                  MIconButton(
-                    icon: MIconData.close,
-                    label:
-                        'Remove link from '
-                        '${block.text.substring(link.start, link.end)}',
-                    size: MButtonSize.xs,
-                    variant: MButtonVariant.ghost,
-                    onPressed: () => onRemove!(link),
-                  ),
-              ],
+              ),
             ),
         ],
       ),
@@ -2905,7 +2969,7 @@ class _ObjectSummary extends ConsumerWidget {
     ];
     if (chips.isEmpty && template == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.only(top: 8, bottom: 16),
       child: Semantics(
         container: true,
         child: Wrap(
