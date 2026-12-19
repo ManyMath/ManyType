@@ -223,7 +223,7 @@ nodes:
     expect(after.blocks.map((b) => b.id), contains('title'));
   });
 
-  test('demo template seeds real editable content once per account', () async {
+  test('the demo seed lands on Start here, once per account', () async {
     final controller = container.read(objectsControllerProvider);
     final objectId = await controller.seedDemoTemplate();
     expect(objectId, isNotNull);
@@ -231,17 +231,13 @@ nodes:
     final blocks = await container.read(objectBlocksProvider(objectId!).future);
     expect(
       blocks!.blocks.singleWhere((block) => block.id == 'title').text,
-      demoTemplatePageTitle,
+      'Start here',
     );
-    expect(
-      blocks.blocks.any((block) => block.text == demoTemplateIntroText),
-      isTrue,
+    final firstTask = blocks.blocks.firstWhere(
+      (block) => block.style == Block_Content_Text_Style.Checkbox,
     );
-    final templateTask = blocks.blocks.singleWhere(
-      (block) => block.text == demoTemplateTaskText,
-    );
-    expect(templateTask.style, Block_Content_Text_Style.Checkbox);
-    expect(templateTask.checked, isFalse);
+    expect(firstTask.text, 'Open this page');
+    expect(firstTask.checked, isTrue);
     final session = await container.read(sessionProvider.future);
     final pages = objectsForSection(
       await container.read(objectsProvider(session!.identity.spaceId).future),
@@ -270,99 +266,113 @@ nodes:
     );
     expect(
       objects
-          .where(
-            (object) =>
-                object.details[demoTemplateMarkerKey] ==
-                demoTemplateMarkerValue,
-          )
+          .where((object) => object.details[demoTemplateMarkerKey] != null)
           .map((object) => object.id),
       [objectId],
     );
   });
 
   test(
-    'demo template repairs a committed partial seed before marking complete',
+    'demo template finishes a partial seed made under the old title',
     () async {
-      final session = await container.read(sessionProvider.future);
-      var insertCalls = 0;
-      final isolated = ProviderContainer(
-        overrides: <Override>[
-          sessionProvider.overrideWith((ref) async => session),
-          demoTemplateBlockInserterProvider.overrideWithValue((
-            openSession,
-            objectId, {
-            required text,
-            required kind,
-          }) async {
-            final result = await insertBlockOffline(
-              objectId,
-              openSession.db,
-              openSession.config,
-              text: text,
-              kind: kind,
-              identityOverride: openSession.identity,
-            );
-            insertCalls++;
-            if (insertCalls == 1) {
-              throw StateError('injected failure after committed insert');
-            }
-            return result;
-          }),
-        ],
-      );
-      addTearDown(isolated.dispose);
-      final controller = isolated.read(objectsControllerProvider);
+      final controller = container.read(objectsControllerProvider);
+      final partial = await controller.create(legacyDemoTemplatePageTitle);
 
-      await expectLater(controller.seedDemoTemplate(), throwsStateError);
+      final objectId = await controller.seedDemoTemplate();
+      expect(objectId, partial!.objectId);
 
-      final afterFailure = await listCommand(
-        session!.db,
-        session.config,
-        identityOverride: session.identity,
-      );
-      final partial = afterFailure.singleWhere(
-        (object) => object.displayName == demoTemplatePageTitle,
-      );
-      expect(partial.details[demoTemplateMarkerKey], isNull);
-
-      final repairedId = await controller.seedDemoTemplate();
-      expect(repairedId, partial.id);
-      final repaired = await isolated.read(
-        objectBlocksProvider(repairedId!).future,
+      final blocks = await container.read(
+        objectBlocksProvider(objectId!).future,
       );
       expect(
-        repaired!.blocks.where(
-          (block) =>
-              block.style == Block_Content_Text_Style.Paragraph &&
-              block.text == demoTemplateIntroText,
-        ),
-        hasLength(1),
+        blocks!.blocks.any((block) => block.text == demoTemplateIntroText),
+        isTrue,
       );
-      expect(
-        repaired.blocks.where(
-          (block) =>
-              block.style == Block_Content_Text_Style.Checkbox &&
-              block.text == demoTemplateTaskText,
-        ),
-        hasLength(1),
-      );
-
-      final completed = await listCommand(
-        session.db,
-        session.config,
-        identityOverride: session.identity,
-      );
-      expect(
-        completed
-            .singleWhere((object) => object.id == repairedId)
-            .details[demoTemplateMarkerKey],
-        demoTemplateMarkerValue,
-      );
-
-      expect(await controller.seedDemoTemplate(), repairedId);
-      expect(insertCalls, 2, reason: 'a completed retry must not add blocks');
     },
   );
+
+  test('a partial v1 seed is repaired before it is marked complete', () async {
+    final session = await container.read(sessionProvider.future);
+    var insertCalls = 0;
+    final isolated = ProviderContainer(
+      overrides: <Override>[
+        sessionProvider.overrideWith((ref) async => session),
+        demoTemplateBlockInserterProvider.overrideWithValue((
+          openSession,
+          objectId, {
+          required text,
+          required kind,
+        }) async {
+          final result = await insertBlockOffline(
+            objectId,
+            openSession.db,
+            openSession.config,
+            text: text,
+            kind: kind,
+            identityOverride: openSession.identity,
+          );
+          insertCalls++;
+          if (insertCalls == 1) {
+            throw StateError('injected failure after committed insert');
+          }
+          return result;
+        }),
+      ],
+    );
+    addTearDown(isolated.dispose);
+    final controller = isolated.read(objectsControllerProvider);
+    // An account whose v1 seed stopped after making the page.
+    await controller.create(demoTemplatePageTitle);
+
+    await expectLater(controller.seedDemoTemplate(), throwsStateError);
+
+    final afterFailure = await listCommand(
+      session!.db,
+      session.config,
+      identityOverride: session.identity,
+    );
+    final partial = afterFailure.singleWhere(
+      (object) => object.displayName == demoTemplatePageTitle,
+    );
+    expect(partial.details[demoTemplateMarkerKey], isNull);
+
+    final repairedId = await controller.seedDemoTemplate();
+    expect(repairedId, partial.id);
+    final repaired = await isolated.read(
+      objectBlocksProvider(repairedId!).future,
+    );
+    expect(
+      repaired!.blocks.where(
+        (block) =>
+            block.style == Block_Content_Text_Style.Paragraph &&
+            block.text == demoTemplateIntroText,
+      ),
+      hasLength(1),
+    );
+    expect(
+      repaired.blocks.where(
+        (block) =>
+            block.style == Block_Content_Text_Style.Checkbox &&
+            block.text == demoTemplateTaskText,
+      ),
+      hasLength(1),
+    );
+
+    final completed = await listCommand(
+      session.db,
+      session.config,
+      identityOverride: session.identity,
+    );
+    expect(
+      completed
+          .singleWhere((object) => object.id == repairedId)
+          .details[demoTemplateMarkerKey],
+      demoTemplateMarkerValue,
+    );
+
+    expect(await controller.seedDemoTemplate(), repairedId);
+    expect(insertCalls, 2, reason: 'a completed retry must not add blocks');
+  });
 
   test(
     'demo seeding reuses the open identity and does not await list refresh',

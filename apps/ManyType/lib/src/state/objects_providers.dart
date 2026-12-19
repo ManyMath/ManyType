@@ -7,11 +7,17 @@ import 'package:manytype_protocol/models.dart'
     show Block_Content_Text_Style, Block_Position;
 
 import 'accounts_providers.dart';
+import 'demo_workspace.dart';
 import 'session_provider.dart';
 import 'sync_controller.dart';
 
 @visibleForTesting
-const demoTemplatePageTitle = 'Welcome to your ManyType workspace';
+const demoTemplatePageTitle = 'Sample page';
+
+/// The starter page's title before it was renamed. A seed that was
+/// interrupted under this title is still found and finished.
+@visibleForTesting
+const legacyDemoTemplatePageTitle = 'Welcome to your ManyType workspace';
 
 @visibleForTesting
 const demoTemplateIntroText =
@@ -20,8 +26,15 @@ const demoTemplateIntroText =
 @visibleForTesting
 const demoTemplateTaskText = 'Create your first page';
 
-const demoTemplateMarkerKey = '_manytypeGuestDemo';
+/// The marker a finished v1 starter page carries. Accounts seeded with v1
+/// keep their single page; only new demo accounts get the v2 workspace.
+const demoTemplateMarkerKey = demoWorkspaceMarkerKey;
 const demoTemplateMarkerValue = 'v1';
+
+/// Injectable so tests can stop a v2 seed after any write.
+final demoSeedWriteObserverProvider = Provider<DemoSeedWriteObserver?>(
+  (ref) => null,
+);
 
 typedef DemoTemplateBlockInserter =
     Future<InsertBlockResult> Function(
@@ -143,12 +156,15 @@ String friendlyObjectType(ObjectMeta meta) {
   }
   final raw = meta.type?.trim() ?? '';
   if (raw.isEmpty || raw == 'ot-page') return 'Page';
+  // A type key is its name in lower case with dashes, so sentence case
+  // gives the name back: 'meeting-note' reads 'Meeting note'.
   final value = raw.startsWith('ot-') ? raw.substring(3) : raw;
-  return value
+  final words = value
       .split(RegExp(r'[-_]'))
       .where((part) => part.isNotEmpty)
-      .map((part) => '${part[0].toUpperCase()}${part.substring(1)}')
       .join(' ');
+  if (words.isEmpty) return 'Page';
+  return '${words[0].toUpperCase()}${words.substring(1)}';
 }
 
 /// Objects in [spaceId] via the real `listCommand`, offline (no network
@@ -220,7 +236,12 @@ final objectRelationsProvider =
       if (session == null) {
         return null;
       }
-      return replayObjectRelations(session.db, session.config, objectId);
+      return replayObjectRelations(
+        session.db,
+        session.config,
+        objectId,
+        identityOverride: session.identity,
+      );
     });
 
 /// Existing STType objects in [spaceId], for a type-picker dropdown.
@@ -438,11 +459,15 @@ class ObjectsController {
     return result;
   });
 
-  /// Copies the editable starter template into the current local account.
+  /// Copies the demo workspace into the current local account and returns
+  /// the id of the page it opens on.
   ///
-  /// This seeds real local object/block data through the same offline
-  /// commands used by the editor UI, so the demo exercises the production
-  /// replay/edit paths instead of showing a static mock document.
+  /// This seeds real local objects through the same offline commands the
+  /// editor uses, so the demo exercises the production replay and edit
+  /// paths instead of showing a static mock document. A seed that stopped
+  /// part way finishes on the next call. An account that already has the
+  /// v1 starter page keeps it as it is, and a v1 seed that stopped part way
+  /// is finished as v1.
   Future<String?> seedDemoTemplate() => _runMutation(() async {
     final session = await _ref.read(sessionProvider.future);
     if (session == null) {
@@ -453,6 +478,43 @@ class ObjectsController {
       session.config,
       identityOverride: session.identity,
     );
+    // A finished seed, v2 or v1, is the owner's to change: return its page
+    // and write nothing.
+    for (final meta in metas) {
+      final marker = meta.details[demoWorkspaceMarkerKey];
+      if (marker == demoWorkspaceMarkerValue ||
+          marker == demoTemplateMarkerValue) {
+        return meta.id;
+      }
+    }
+    final hasV1 = metas.any(
+      (meta) =>
+          meta.details[demoTemplateMarkerKey] == demoTemplateMarkerValue ||
+          (isPageObject(meta) &&
+              (meta.displayName == demoTemplatePageTitle ||
+                  meta.displayName == legacyDemoTemplatePageTitle)),
+    );
+    if (!hasV1) {
+      await _markLocalChangesPending();
+      final landingId = await DemoWorkspaceSeeder(
+        db: session.db,
+        config: session.config,
+        identity: session.identity,
+        onWrite: _ref.read(demoSeedWriteObserverProvider),
+      ).run(metas: metas);
+      _ref.invalidate(objectsProvider(session.identity.spaceId));
+      _ref.invalidate(objectBlocksProvider);
+      _ref.invalidate(objectDetailProvider);
+      _ref.invalidate(objectRelationsProvider);
+      return landingId;
+    }
+    return _seedDemoTemplateV1(session, metas);
+  });
+
+  Future<String> _seedDemoTemplateV1(
+    ManytypeSession session,
+    List<ObjectMeta> metas,
+  ) async {
     ObjectMeta? candidate;
     var markerPresent = false;
     for (final meta in metas) {
@@ -463,7 +525,8 @@ class ObjectsController {
       }
       if (candidate == null &&
           isPageObject(meta) &&
-          meta.displayName == demoTemplatePageTitle) {
+          (meta.displayName == demoTemplatePageTitle ||
+              meta.displayName == legacyDemoTemplatePageTitle)) {
         candidate = meta;
       }
     }
@@ -512,7 +575,7 @@ class ObjectsController {
     _ref.invalidate(objectDetailProvider(objectId));
     _ref.invalidate(objectRelationsProvider(objectId));
     return objectId;
-  });
+  }
 
   Future<bool> _ensureDemoTemplateBlocks(
     ManytypeSession session,

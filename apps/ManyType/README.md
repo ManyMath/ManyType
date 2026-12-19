@@ -27,12 +27,34 @@ flutter build web --release
 
 The release web output is written to `build/web`.
 
-## Accounts and the demo template
+## The demo workspace
 
 `Explore demo workspace` generates a new recovery phrase and local account on
-every launch, then copies editable sample content into that account. It does
-not connect to or reuse a shared identity. The recovery phrase is available
-from Account settings like it is for any other account.
+every launch, then seeds it with editable example content and opens on its
+Start here page. It does not connect to or reuse a shared identity. The
+recovery phrase is available from Account settings like it is for any other
+account.
+
+The demo holds:
+
+- Start here, a short tour of pages, types, properties, collections and
+  templates, with tasks to try, a toggle and links to the other pages.
+- Projects, a collection of four Project objects with a Status (Planning,
+  Active, Done) and Tags in colour. Run my own sync server is a checklist for
+  self-hosting with the `manytype_server` build, check-config, serve, backup
+  and restore commands from `rust/manytype_server/deploy/RUNBOOK.md` and the
+  steps for pointing the app at the server. A test holds the commands to the
+  runbook and the service file.
+- Reading list, a collection of Book objects with an Author and a Reading
+  status. The titles and authors are invented.
+- A Meeting notes template for the Meeting note type, and a Weekly check-in
+  note made from it.
+
+The seed writes through the same offline commands as the editor
+(`lib/src/state/demo_workspace.dart`), one transaction per object, and marks
+Start here when it is done. If it is interrupted, the next launch finds what
+was already written and finishes the rest. Accounts seeded by older versions
+keep their single sample page and get nothing new.
 
 Upgraded installations may still contain the retired public demo identity.
 ManyType recognizes only that exact legacy account ID and keeps its warning and
