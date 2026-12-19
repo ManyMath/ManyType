@@ -37,10 +37,28 @@ class _NewObjectDialog extends HookConsumerWidget {
     final types =
         ref.watch(spaceTypesProvider(spaceId)).valueOrNull ??
         const <ObjectMeta>[];
+    final relations = section == LibrarySection.relations
+        ? ref.watch(spaceRelationsProvider(spaceId)).valueOrNull ??
+              const <ObjectMeta>[]
+        : const <ObjectMeta>[];
 
     Future<void> create() async {
       final name = nameController.value.trim();
       if (name.isEmpty || busy.value) return;
+      // A type or relation is known by a key made from its name. A second
+      // one with the same key would share values with the first, so the
+      // name has to be new.
+      final existing = switch (section) {
+        LibrarySection.pages => null,
+        LibrarySection.types => _sameKey(types, name),
+        LibrarySection.relations => _sameKey(relations, name),
+      };
+      if (existing != null) {
+        error.value =
+            'There is already a ${section.singularLabel} named '
+            '"${existing.displayName}".';
+        return;
+      }
       busy.value = true;
       error.value = null;
       try {
@@ -164,4 +182,21 @@ class _NewObjectDialog extends HookConsumerWidget {
       ],
     );
   }
+}
+
+/// The key the create command gives an object named [name].
+String _keyFor(String name) => name
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+    .replaceAll(RegExp(r'-+'), '-')
+    .replaceAll(RegExp(r'^-|-$'), '');
+
+/// The object in [metas] whose key a new object named [name] would take.
+ObjectMeta? _sameKey(List<ObjectMeta> metas, String name) {
+  final key = _keyFor(name);
+  for (final meta in metas) {
+    final existing = (meta.details['uniqueKey'] ?? '').replaceFirst('ot-', '');
+    if (existing == key || _keyFor(meta.displayName) == key) return meta;
+  }
+  return null;
 }
