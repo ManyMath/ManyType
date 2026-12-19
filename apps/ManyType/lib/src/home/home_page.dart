@@ -74,7 +74,12 @@ class HomePage extends HookConsumerWidget {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (context.mounted) selectedObjectId.value = objectId;
         });
+        // A post-frame callback does not ask for a frame. Without this an
+        // idle window (a click with no pointer movement after it, or Enter
+        // on a row) waits for some unrelated repaint before it switches.
+        WidgetsBinding.instance.scheduleFrame();
       });
+      WidgetsBinding.instance.scheduleFrame();
     }
 
     useEffect(() {
