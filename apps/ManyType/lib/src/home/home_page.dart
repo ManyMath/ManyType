@@ -153,9 +153,8 @@ class HomePage extends HookConsumerWidget {
               ],
             ),
       body: session.when(
-        loading: () => const Center(
-          child: MLoadingState(message: 'Opening local workspace'),
-        ),
+        loading: () =>
+            const Center(child: MLoadingState(message: 'Opening workspace')),
         error: (e, _) => Center(
           child: MAlert(
             variant: MAlertVariant.destructive,
@@ -174,15 +173,14 @@ class HomePage extends HookConsumerWidget {
             children: <Widget>[
               if (demoState.status == GuestDemoStatus.preparing)
                 _WorkspaceNotice(
-                  message:
-                      demoState.message ?? 'Preparing the demo workspace...',
+                  message: demoState.message ?? 'Opening the demo workspace...',
                   busy: true,
                 )
               else if (demoState.status == GuestDemoStatus.failed)
                 _WorkspaceNotice(
                   message:
                       demoState.message ??
-                      'The demo workspace could not be prepared.',
+                      'Could not set up the demo workspace.',
                   destructive: true,
                 ),
               Expanded(

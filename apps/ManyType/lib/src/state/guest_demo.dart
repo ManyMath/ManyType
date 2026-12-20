@@ -1,9 +1,8 @@
 import 'package:manytype_core/manytype_core.dart' show generateMnemonic;
 
 const guestDemoDisplayName = 'Demo workspace';
-const guestDemoCreatingAccountMessage = 'Creating a fresh local account...';
-const guestDemoSeedingTemplateMessage =
-    'Copying sample content into your workspace...';
+const guestDemoCreatingAccountMessage = 'Opening the demo workspace...';
+const guestDemoSeedingTemplateMessage = 'Adding the demo pages...';
 
 /// Public identity used by the pre-randomized demo flow. It remains detectable
 /// only so upgraded installations cannot mistake that known identity for a

@@ -46,7 +46,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('Finishing sample workspace...'), findsOneWidget);
+    expect(find.text('Opening the demo workspace...'), findsOneWidget);
     expect(find.text('Loading workspace'), findsNothing);
     expect(sessionReads, 0);
 

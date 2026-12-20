@@ -71,7 +71,7 @@ class _RootGate extends ConsumerWidget {
         }
         if (demoState.status == GuestDemoStatus.preparing) {
           return _DemoPreparationGate(
-            message: demoState.message ?? 'Preparing sample workspace...',
+            message: demoState.message ?? 'Opening the demo workspace...',
           );
         }
 
@@ -80,7 +80,7 @@ class _RootGate extends ConsumerWidget {
             .when(
               skipLoadingOnReload: true,
               loading: () =>
-                  const _DemoPreparationGate(message: 'Checking workspace...'),
+                  const _DemoPreparationGate(message: 'Opening workspace...'),
               error: (e, _) => _DemoRecoveryFailure(
                 message: failureMessage('Could not load accounts.', e),
                 onRetry: () => ref.invalidate(accountsProvider),
@@ -88,7 +88,7 @@ class _RootGate extends ConsumerWidget {
               data: (account) {
                 if (account == null) {
                   return _DemoRecoveryFailure(
-                    message: 'The selected account is no longer registered.',
+                    message: 'This account is no longer on this device.',
                     onChooseAccount: chooseAnotherAccount,
                   );
                 }
@@ -99,7 +99,7 @@ class _RootGate extends ConsumerWidget {
                   return _DemoRecoveryFailure(
                     message:
                         demoState.message ??
-                        'The sample workspace could not be prepared.',
+                        'Could not set up the demo workspace.',
                     onRetry: () {
                       ref.read(guestDemoStateProvider.notifier).state =
                           const GuestDemoUiState();
@@ -112,11 +112,11 @@ class _RootGate extends ConsumerWidget {
                 final recovery = ref.watch(starterTemplateRecoveryProvider(id));
                 return recovery.when(
                   loading: () => const _DemoPreparationGate(
-                    message: 'Finishing sample workspace...',
+                    message: 'Opening the demo workspace...',
                   ),
                   error: (e, _) => _DemoRecoveryFailure(
                     message: failureMessage(
-                      'Could not finish the sample workspace.',
+                      'Could not set up the demo workspace.',
                       e,
                     ),
                     onRetry: () =>

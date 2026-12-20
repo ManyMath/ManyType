@@ -71,7 +71,7 @@ void main() {
     await tester.pump();
 
     expect(find.byType(HomePage), findsOneWidget);
-    expect(find.text('Checking workspace...'), findsNothing);
+    expect(find.text('Opening workspace...'), findsNothing);
 
     reload.complete(<AccountSummary>[summary('Personal')]);
     await tester.pump();
@@ -132,7 +132,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(
-      find.text('The selected account is no longer registered.'),
+      find.text('This account is no longer on this device.'),
       findsOneWidget,
     );
 

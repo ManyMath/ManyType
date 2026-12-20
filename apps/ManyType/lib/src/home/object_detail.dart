@@ -309,8 +309,8 @@ class ObjectDetailView extends HookConsumerWidget {
               if (result == null) {
                 return const Center(
                   child: MEmptyState(
-                    title: 'Object not found',
-                    description: 'It is no longer in the local workspace.',
+                    title: 'Not found',
+                    description: 'It is no longer in this workspace.',
                   ),
                 );
               }
