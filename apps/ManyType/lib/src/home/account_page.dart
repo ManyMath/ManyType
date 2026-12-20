@@ -36,6 +36,7 @@ class AccountView extends ConsumerWidget {
     final recoveryPhrase = config?.mnemonic;
     final syncSupported = ref.watch(nativeSyncSupportedProvider);
     final showCliServer = ref.watch(cliServerAddressEditableProvider);
+    final principal = ref.watch(serverPrincipalProvider).valueOrNull;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -107,6 +108,22 @@ class AccountView extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
                         _CopyableFact(label: 'Account ID', value: account?.id),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 14),
+                          child: MDivider(),
+                        ),
+                        _CopyableFact(
+                          label: 'Account identity',
+                          value: principal?.accountIdentity,
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 14),
+                          child: MDivider(),
+                        ),
+                        _CopyableFact(
+                          label: 'Device peer ID',
+                          value: principal?.peerId,
+                        ),
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 14),
                           child: MDivider(),

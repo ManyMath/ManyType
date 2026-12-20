@@ -326,8 +326,8 @@ const demoWorkspaceSpec = DemoWorkspaceSpec(
         ),
         DemoBlock.check(
           'Fill in /etc/manytype/server.toml: the private quic_listen '
-          "address, and this device's account identity and peer ID as one "
-          '[[allowed_principals]] entry',
+          'address, and one [[allowed_principals]] entry with the Device peer '
+          'ID and Account identity from the Account page',
         ),
         DemoBlock.check('Check the configuration'),
         DemoBlock.code(

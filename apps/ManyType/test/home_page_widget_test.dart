@@ -74,6 +74,7 @@ void main() {
     session = (await container.read(sessionProvider.future))!;
     spaceId = session.identity.spaceId;
     await container.read(objectsProvider(spaceId).future);
+    await container.read(serverPrincipalProvider.future);
   });
 
   tearDownAll(() async {
@@ -517,6 +518,48 @@ void main() {
       find.textContaining('use ManyType on macOS or Linux'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('account page shows the server principal and no secrets', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MWidgetsApp(
+          theme: MThemeData.light(),
+          home: AccountView(spaceId: spaceId, onBack: () {}),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    String hex(List<int> bytes) =>
+        bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    final identity = session.identity;
+    final accountIdentity = hex(identity.accountKeyPair.publicKey);
+    final peerId = encodeLibp2pPeerId(identity.keyPair.publicKey);
+
+    expect(accountIdentity, hasLength(64));
+    expect(find.text(accountIdentity), findsOneWidget);
+    expect(find.text(peerId), findsOneWidget);
+    for (final label in <String>['Account identity', 'Device peer ID']) {
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is MIconButton && widget.label == 'Copy $label',
+        ),
+        findsOneWidget,
+      );
+    }
+    for (final secret in <String>[
+      hex(identity.accountSeed),
+      hex(identity.seed),
+    ]) {
+      expect(find.textContaining(secret), findsNothing);
+    }
+    expect(find.textContaining(_testMnemonic), findsNothing);
   });
 
   testWidgets('retired shared demo identity remains visibly restricted', (
