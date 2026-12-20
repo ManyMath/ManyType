@@ -339,6 +339,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('adding a property never writes over one the page has', (
+    tester,
+  ) async {
+    relations = const ReplayedObjectRelations(
+      objectId: 'a',
+      relations: <ReplayedRelationView>[
+        ReplayedRelationView(
+          key: 'shelf',
+          format: RelationFormat.shorttext,
+          stringValue: 'Top',
+        ),
+      ],
+    );
+    blocksById['a'] = <ReplayedBlockView>[title('Page A')];
+    final selected = ValueNotifier<String>('a');
+    addTearDown(selected.dispose);
+    await pumpDetail(tester, selected);
+    await openProperties(tester);
+
+    Finder input(String label) => find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) => widget is MTextField && widget.semanticLabel == label,
+      ),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(input('Property key'), 'shelf');
+    await tester.enterText(input('Property value').last, 'Bottom');
+    await tester.ensureVisible(find.text('Add property').last);
+    await tester.tap(find.text('Add property').last);
+    await tester.pumpAndSettle();
+
+    expect(inserts, isEmpty);
+    expect(find.text('This page already has Shelf.'), findsOneWidget);
+  });
+
   testWidgets('a status value is chosen from the relation options', (
     tester,
   ) async {

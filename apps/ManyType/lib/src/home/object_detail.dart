@@ -2497,6 +2497,15 @@ class _RelationEditor extends HookConsumerWidget {
     final relations =
         ref.watch(spaceRelationsProvider(spaceId)).valueOrNull ??
         const <ObjectMeta>[];
+    final pageKeys = <String>{
+      for (final view
+          in ref
+                  .watch(objectRelationsProvider(objectId))
+                  .valueOrNull
+                  ?.relations ??
+              const <ReplayedRelationView>[])
+        view.key,
+    };
 
     void pickRelation(ObjectMeta? relation) {
       draft.clear();
@@ -2516,6 +2525,22 @@ class _RelationEditor extends HookConsumerWidget {
     Future<void> submit() async {
       final key = keyController.value.trim();
       if (key.isEmpty || busy.value) return;
+      // Adding never writes over a value: a key the page already has, or
+      // one that belongs to a relation of another format, is refused.
+      final named = relations
+          .where((relation) => relation.details['uniqueKey'] == key)
+          .firstOrNull;
+      final label = named?.displayName ?? _humanizeKey(key);
+      if (pageKeys.contains(key)) {
+        error.value = 'This page already has $label.';
+        return;
+      }
+      if (custom.value && named != null) {
+        error.value =
+            'There is already a property named "$label". Choose it as the '
+            'relation.';
+        return;
+      }
       final problem = draft.problem(kind);
       if (problem != null) {
         error.value = problem;
