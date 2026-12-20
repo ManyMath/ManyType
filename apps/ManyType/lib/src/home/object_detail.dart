@@ -861,33 +861,25 @@ class _SchemaSummary extends StatelessWidget {
     final hasKey = key != null && key.isNotEmpty;
     final hasFormat = format != null && format.isNotEmpty;
     if (!hasKey && !hasFormat) return const SizedBox.shrink();
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.colors.muted,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            if (hasKey)
-              MPropertyRow(
-                label: 'Key',
-                layout: MPropertyRowLayout.inline,
-                valueStyle: theme.typography.code,
-                value: Text(key),
-              ),
-            if (hasKey && hasFormat) const SizedBox(height: 12),
-            if (hasFormat)
-              MPropertyRow(
-                label: 'Value format',
-                layout: MPropertyRowLayout.inline,
-                value: Text(relationFormatLabel(format)),
-              ),
-          ],
-        ),
-      ),
+    // Plain rows under the name, like the rest of the page; no panel.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (hasKey)
+          MPropertyRow(
+            label: 'Key',
+            layout: MPropertyRowLayout.inline,
+            valueStyle: theme.typography.code,
+            value: Text(key),
+          ),
+        if (hasKey && hasFormat) const SizedBox(height: 12),
+        if (hasFormat)
+          MPropertyRow(
+            label: 'Value format',
+            layout: MPropertyRowLayout.inline,
+            value: Text(relationFormatLabel(format)),
+          ),
+      ],
     );
   }
 }

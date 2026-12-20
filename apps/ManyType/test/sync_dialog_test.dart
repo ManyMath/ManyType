@@ -165,6 +165,14 @@ void main() {
     expect(find.text('Pending'), findsOneWidget);
     expect(find.text('Last error'), findsOneWidget);
     expect(find.text('Previous sync timed out'), findsOneWidget);
+    // The rows sit in the dialog itself, not in a panel inside it.
+    expect(
+      find.ancestor(
+        of: find.text('Last successful sync'),
+        matching: find.byType(MInsetPanel),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('unsupported platforms explain that sync is unavailable', (

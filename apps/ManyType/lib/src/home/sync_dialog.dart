@@ -110,67 +110,65 @@ class _SyncDialog extends HookConsumerWidget {
             const SizedBox(height: 16),
           ],
           if (state.supported && hasSyncFacts) ...<Widget>[
-            MInsetPanel(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (state.configSummary != null) ...<Widget>[
-                    MPropertyRow(
-                      label: 'Network',
-                      layout: MPropertyRowLayout.inline,
-                      value: Text(state.configSummary!.networkId),
-                    ),
-                    const SizedBox(height: 8),
-                    MPropertyRow(
-                      label: 'Coordinator',
-                      layout: MPropertyRowLayout.inline,
-                      valueStyle: theme.typography.code,
-                      value: Text(
-                        state.configSummary!.coordinatorAddress,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                      ),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 10),
-                      child: MDivider(),
-                    ),
-                  ],
+            // Plain rows: the dialog is already the box.
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (state.configSummary != null) ...<Widget>[
                   MPropertyRow(
-                    label: 'Configured',
+                    label: 'Network',
                     layout: MPropertyRowLayout.inline,
-                    value: Text(_formatTimestamp(state.configuredAt)),
+                    value: Text(state.configSummary!.networkId),
                   ),
                   const SizedBox(height: 8),
                   MPropertyRow(
-                    label: 'Last tested',
+                    label: 'Coordinator',
                     layout: MPropertyRowLayout.inline,
-                    value: Text(_formatTimestamp(state.lastProbeAt)),
-                  ),
-                  const SizedBox(height: 8),
-                  MPropertyRow(
-                    label: 'Last successful sync',
-                    layout: MPropertyRowLayout.inline,
-                    value: Text(_formatTimestamp(state.lastSuccessfulSyncAt)),
-                  ),
-                  const SizedBox(height: 8),
-                  MPropertyRow(
-                    label: 'Local changes',
-                    layout: MPropertyRowLayout.inline,
+                    valueStyle: theme.typography.code,
                     value: Text(
-                      state.pendingLocalChanges ? 'Pending' : 'None pending',
+                      state.configSummary!.coordinatorAddress,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
                     ),
                   ),
-                  if (state.lastError != null) ...<Widget>[
-                    const SizedBox(height: 8),
-                    MPropertyRow(
-                      label: 'Last error',
-                      value: Text(state.lastError!, textAlign: TextAlign.right),
-                    ),
-                  ],
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 10),
+                    child: MDivider(),
+                  ),
                 ],
-              ),
+                MPropertyRow(
+                  label: 'Configured',
+                  layout: MPropertyRowLayout.inline,
+                  value: Text(_formatTimestamp(state.configuredAt)),
+                ),
+                const SizedBox(height: 8),
+                MPropertyRow(
+                  label: 'Last tested',
+                  layout: MPropertyRowLayout.inline,
+                  value: Text(_formatTimestamp(state.lastProbeAt)),
+                ),
+                const SizedBox(height: 8),
+                MPropertyRow(
+                  label: 'Last successful sync',
+                  layout: MPropertyRowLayout.inline,
+                  value: Text(_formatTimestamp(state.lastSuccessfulSyncAt)),
+                ),
+                const SizedBox(height: 8),
+                MPropertyRow(
+                  label: 'Local changes',
+                  layout: MPropertyRowLayout.inline,
+                  value: Text(
+                    state.pendingLocalChanges ? 'Pending' : 'None pending',
+                  ),
+                ),
+                if (state.lastError != null) ...<Widget>[
+                  const SizedBox(height: 8),
+                  MPropertyRow(
+                    label: 'Last error',
+                    value: Text(state.lastError!, textAlign: TextAlign.right),
+                  ),
+                ],
+              ],
             ),
             const SizedBox(height: 16),
           ],
