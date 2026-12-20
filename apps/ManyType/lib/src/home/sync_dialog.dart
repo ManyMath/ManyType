@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -93,14 +92,12 @@ class _SyncDialog extends HookConsumerWidget {
 
     return MDialogContent(
       title: 'Sync',
+      // On a platform without sync the note below says why.
       description: !state.supported
-          ? kIsWeb
-                ? 'Browser workspaces are offline-only.'
-                : 'Workspaces on this platform are offline-only.'
+          ? null
           : state.configSummary == null
-          ? 'Connect this workspace to an any-sync coordinator.'
-          : 'A network config is loaded. Probe it to check availability, or '
-                'sync now.',
+          ? 'Connect this workspace to a sync server.'
+          : null,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -147,7 +144,7 @@ class _SyncDialog extends HookConsumerWidget {
                   ),
                   const SizedBox(height: 8),
                   MPropertyRow(
-                    label: 'Last probe',
+                    label: 'Last tested',
                     layout: MPropertyRowLayout.inline,
                     value: Text(_formatTimestamp(state.lastProbeAt)),
                   ),
@@ -177,8 +174,6 @@ class _SyncDialog extends HookConsumerWidget {
             ),
             const SizedBox(height: 16),
           ],
-          Text('Self-hosted coordinator', style: theme.typography.label),
-          const SizedBox(height: 10),
           MField(
             label: 'Coordinator address',
             child: MTextField(
@@ -196,7 +191,6 @@ class _SyncDialog extends HookConsumerWidget {
                 child: MTextField(
                   controller: peerController,
                   enabled: syncControlsEnabled,
-                  placeholder: 'Coordinator peer ID',
                   semanticLabel: 'Peer ID',
                 ),
               );
@@ -361,7 +355,9 @@ class _SyncDialog extends HookConsumerWidget {
           variant: MButtonVariant.outline,
           onPressed: state.canRun ? syncController.probe : null,
           child: Text(
-            state.status == SyncUiStatus.probing ? 'Probing...' : 'Probe',
+            state.status == SyncUiStatus.probing
+                ? 'Testing...'
+                : 'Test connection',
           ),
         ),
         MButton(

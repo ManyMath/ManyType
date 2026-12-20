@@ -168,7 +168,8 @@ void main() {
     await tester.pump();
 
     expect(values, <String>['First title', 'Final title']);
-    expect(find.text('Saved locally'), findsOneWidget);
+    expect(find.text('Saving'), findsNothing);
+    expect(find.textContaining('Saved'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

@@ -33,7 +33,7 @@ import 'link_opener.dart';
 import 'option_colors.dart';
 import '../failure.dart';
 
-enum _EditorSaveState { idle, saving, saved, failed }
+enum _EditorSaveState { idle, saving, failed }
 
 typedef ObjectBlockTextSaver =
     Future<void> Function(String objectId, String blockId, String value);
@@ -96,8 +96,9 @@ class ObjectDetailView extends HookConsumerWidget {
       linkProblem.value = null;
       try {
         await write();
+        // A finished save shows nothing: saved is the normal state.
         if (context.mounted && request == latestSaveRequest.value) {
-          saveState.value = _EditorSaveState.saved;
+          saveState.value = _EditorSaveState.idle;
         }
         return true;
       } catch (error) {
@@ -824,18 +825,15 @@ class _SaveIndicator extends StatelessWidget {
           )
         else
           MIcon(
-            failed ? MIconData.info : MIconData.check,
+            MIconData.info,
             size: 14,
             excludeFromSemantics: true,
-            color: failed
-                ? theme.colors.destructive
-                : theme.colors.mutedForeground,
+            color: theme.colors.destructive,
           ),
         const SizedBox(width: 6),
         Text(
           switch (state) {
             _EditorSaveState.saving => 'Saving',
-            _EditorSaveState.saved => 'Saved locally',
             _EditorSaveState.failed => 'Save failed',
             _EditorSaveState.idle => '',
           },

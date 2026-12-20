@@ -124,8 +124,8 @@ void main() {
       expect(state.canRun, isTrue);
       expect(state.configSummary?.networkId, 'local-net');
       expect(state.configSummary?.coordinatorAddress, '127.0.0.1:1014');
-      expect(state.message, contains('Probe the coordinator'));
-      expect(state.message, isNot(contains('is ready')));
+      // The Network and Coordinator rows show it; there is no note.
+      expect(state.message, isNull);
       expect(state.configuredAt, now);
       expect(state.lastProbeAt, isNull);
       expect(state.lastSuccessfulSyncAt, isNull);
@@ -411,7 +411,7 @@ void main() {
       expect(receivedConfig, _networkConfig.trim());
       expect(state.status, SyncUiStatus.probeSucceeded);
       expect(state.configSummary?.networkId, 'live-net');
-      expect(state.message, contains('3 nodes'));
+      expect(state.message, 'Connected to live-net at 127.0.0.1:1014.');
       expect(state.lastProbeAt, now);
       expect(state.lastSuccessfulSyncAt, isNull);
       expect(metadataStore.values[_accountId]?.lastProbeAt, now);
@@ -437,7 +437,7 @@ void main() {
     final state = container.read(syncControllerProvider(_accountId));
     expect(receivedConfig, _networkConfig.trim());
     expect(state.status, SyncUiStatus.syncSucceeded);
-    expect(state.message, contains('Sync completed'));
+    expect(state.message, 'Synced.');
     expect(state.lastSuccessfulSyncAt, now);
     expect(state.pendingLocalChanges, isFalse);
   });
@@ -459,7 +459,7 @@ void main() {
 
     final state = container.read(provider);
     expect(state.status, SyncUiStatus.syncSucceeded);
-    expect(state.message, contains('Sync completed'));
+    expect(state.message, 'Synced.');
     expect(state.configuredAt, configuredAt);
     expect(state.lastSuccessfulSyncAt, syncedAt);
     expect(
@@ -577,8 +577,8 @@ void main() {
 
       final state = container.read(provider);
       expect(state.status, SyncUiStatus.failed);
-      expect(state.message, contains('network responded'));
-      expect(state.message, isNot(contains('Network probe failed')));
+      expect(state.message, contains('The server answered'));
+      expect(state.message, isNot(contains('Could not reach')));
       expect(state.configSummary?.networkId, 'live-net');
       expect(state.lastProbeAt, now);
       expect(state.lastSuccessfulSyncAt, isNull);
@@ -636,7 +636,7 @@ void main() {
 
       final state = container.read(provider);
       expect(state.status, SyncUiStatus.failed);
-      expect(state.message, contains('Sync completed'));
+      expect(state.message, contains('Synced, but'));
       expect(state.message, isNot(contains('Sync failed')));
       expect(state.lastSuccessfulSyncAt, now);
       expect(state.pendingLocalChanges, isFalse);
@@ -694,7 +694,8 @@ void main() {
     await controller.markLocalChangesPending();
 
     expect(container.read(provider).status, SyncUiStatus.localChangesPending);
-    expect(container.read(provider).message, contains('next sync'));
+    // The dialog's Local changes row says Pending; there is no note.
+    expect(container.read(provider).message, isNull);
     expect(container.read(provider).pendingLocalChanges, isTrue);
   });
 
@@ -719,7 +720,7 @@ void main() {
     await sync;
 
     expect(container.read(provider).status, SyncUiStatus.localChangesPending);
-    expect(container.read(provider).message, contains('newer local changes'));
+    expect(container.read(provider).message, contains('next sync'));
     expect(container.read(provider).lastSuccessfulSyncAt, now);
     expect(container.read(provider).pendingLocalChanges, isTrue);
     await controller.flushPersistence();

@@ -51,7 +51,7 @@ void main() {
 
     expect(find.text('Advanced setup'), findsOneWidget);
     // Nothing was ever configured, so there are no status rows yet.
-    expect(find.text('Last probe'), findsNothing);
+    expect(find.text('Last tested'), findsNothing);
     expect(find.text('Never'), findsNothing);
     expect(find.text('Server bootstrap').hitTestable(), findsNothing);
     await tester.tap(find.text('Advanced setup'));
@@ -108,7 +108,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('Self-hosted coordinator'), findsOneWidget);
+    // The fields name themselves; no heading over them repeats it.
+    expect(find.text('Self-hosted coordinator'), findsNothing);
+    expect(find.text('Coordinator address'), findsWidgets);
     expect(find.text('Advanced setup'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -156,7 +158,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Configured'), findsOneWidget);
-    expect(find.text('Last probe'), findsOneWidget);
+    expect(find.text('Last tested'), findsOneWidget);
     expect(find.text('Last successful sync'), findsOneWidget);
     expect(find.text('Never'), findsOneWidget);
     expect(find.text('Local changes'), findsOneWidget);
@@ -198,16 +200,16 @@ void main() {
     await tester.tap(find.text('Open sync'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('Workspaces on this platform are offline-only.'),
-      findsOneWidget,
-    );
+    // One note says it, not a description and a note.
+    expect(find.textContaining('offline-only'), findsNothing);
     expect(
       find.textContaining('use ManyType on macOS or Linux'),
       findsOneWidget,
     );
     expect(
-      tester.widget<MButton>(find.widgetWithText(MButton, 'Probe')).onPressed,
+      tester
+          .widget<MButton>(find.widgetWithText(MButton, 'Test connection'))
+          .onPressed,
       isNull,
     );
     expect(

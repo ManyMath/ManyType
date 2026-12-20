@@ -307,10 +307,8 @@ class SyncController extends StateNotifier<SyncUiState> {
     state = state.copyWith(
       status: nextStatus,
       pendingLocalChanges: true,
-      message: state.networkConfigContent.trim().isEmpty
-          ? 'Local changes are stored only on this device. Configure sync to '
-                'send them to another device.'
-          : 'Local changes are waiting for the next sync.',
+      // The Sync dialog's Local changes row says so; no standing note.
+      message: null,
     );
     try {
       await _persist((current) => current.copyWith(pendingLocalChanges: true));
@@ -345,10 +343,7 @@ class SyncController extends StateNotifier<SyncUiState> {
         networkConfigContent: value,
         status: SyncUiStatus.unconfigured,
         pendingLocalChanges: state.pendingLocalChanges,
-        message: state.pendingLocalChanges
-            ? 'Local changes are stored only on this device. Configure sync '
-                  'to send them to another device.'
-            : null,
+        message: null,
       );
       _persistInBackground((current) {
         if (revision != _configurationRevision) return current;
@@ -375,7 +370,7 @@ class SyncController extends StateNotifier<SyncUiState> {
               status: state.pendingLocalChanges
                   ? SyncUiStatus.localChangesPending
                   : SyncUiStatus.ready,
-              message: _readyMessage(config),
+              // The Network and Coordinator rows that appear say it worked.
               configSummary: _configSummary(config, coordinator),
               configuredAt: configuredAt,
               pendingLocalChanges: state.pendingLocalChanges,
@@ -435,7 +430,7 @@ class SyncController extends StateNotifier<SyncUiState> {
 
     state = state.copyWith(
       status: SyncUiStatus.probing,
-      message: 'Probing coordinator...',
+      message: 'Testing the connection...',
       validationError: null,
     );
 
@@ -460,8 +455,9 @@ class SyncController extends StateNotifier<SyncUiState> {
       state = state.copyWith(
         status: SyncUiStatus.failed,
         message: persistenceError == null
-            ? 'Network probe failed: $detail'
-            : 'Network probe failed: $detail. Its result could not be saved: '
+            ? 'Could not reach the server: $detail'
+            : 'Could not reach the server: $detail. The result could not be '
+                  'saved: '
                   '${syncErrorMessage(persistenceError)}',
         lastProbeAt: probedAt,
         lastError: detail,
@@ -481,8 +477,8 @@ class SyncController extends StateNotifier<SyncUiState> {
       state = state.copyWith(
         status: SyncUiStatus.failed,
         message:
-            'The network responded, but its probe result could not be '
-            'saved: $detail',
+            'The server answered, but the result could not be saved: '
+            '$detail',
         configSummary: SyncConfigSummary(
           networkId: _networkLabel(result.networkId),
           coordinatorAddress: result.coordinatorAddress,
@@ -498,8 +494,8 @@ class SyncController extends StateNotifier<SyncUiState> {
     state = state.copyWith(
       status: SyncUiStatus.probeSucceeded,
       message:
-          'Network ${_networkLabel(result.networkId)} responded from '
-          '${result.coordinatorAddress} with ${result.nodeCount} nodes.',
+          'Connected to ${_networkLabel(result.networkId)} at '
+          '${result.coordinatorAddress}.',
       configSummary: SyncConfigSummary(
         networkId: _networkLabel(result.networkId),
         coordinatorAddress: result.coordinatorAddress,
@@ -526,7 +522,7 @@ class SyncController extends StateNotifier<SyncUiState> {
 
     state = state.copyWith(
       status: SyncUiStatus.syncing,
-      message: 'Syncing space...',
+      message: 'Syncing...',
       validationError: null,
     );
 
@@ -575,7 +571,7 @@ class SyncController extends StateNotifier<SyncUiState> {
       final detail = syncErrorMessage(error);
       state = state.copyWith(
         status: SyncUiStatus.failed,
-        message: 'Sync completed, but its status could not be saved: $detail',
+        message: 'Synced, but the result could not be saved: $detail',
         lastSuccessfulSyncAt: syncedAt,
         pendingLocalChanges: changedWhileSyncing,
         lastError: detail,
@@ -589,8 +585,8 @@ class SyncController extends StateNotifier<SyncUiState> {
           ? SyncUiStatus.localChangesPending
           : SyncUiStatus.syncSucceeded,
       message: changedWhileSyncing
-          ? 'Sync completed, but newer local changes are still pending.'
-          : 'Sync completed. Local objects are refreshing.',
+          ? 'Synced. Changes made since then go with the next sync.'
+          : 'Synced.',
       lastSuccessfulSyncAt: syncedAt,
       pendingLocalChanges: changedWhileSyncing,
       lastError: null,
@@ -650,10 +646,7 @@ SyncUiState _stateFromMetadata(AccountSyncMetadata metadata) {
       status: SyncUiStatus.unconfigured,
       pendingLocalChanges: metadata.pendingLocalChanges,
       lastError: metadata.lastError,
-      message: metadata.pendingLocalChanges
-          ? 'Local changes are stored only on this device. Configure sync to '
-                'send them to another device.'
-          : null,
+      message: null,
     );
   }
 
@@ -672,16 +665,10 @@ SyncUiState _stateFromMetadata(AccountSyncMetadata metadata) {
     return SyncUiState(
       networkConfigContent: content,
       status: status,
-      message: switch (status) {
-        SyncUiStatus.failed => 'Last sync action failed: ${metadata.lastError}',
-        SyncUiStatus.localChangesPending =>
-          'Local changes are waiting for the next sync.',
-        SyncUiStatus.syncSucceeded => 'A previous sync completed successfully.',
-        SyncUiStatus.probeSucceeded =>
-          'The coordinator responded previously. No successful sync is '
-              'recorded yet.',
-        _ => _readyMessage(config),
-      },
+      // Only a failure is worth a note; the dialog's rows give the rest.
+      message: status == SyncUiStatus.failed
+          ? 'The last sync failed: ${metadata.lastError}'
+          : null,
       configSummary: _configSummary(config, coordinator),
       configuredAt: metadata.configuredAt,
       lastProbeAt: metadata.lastProbeAt,
@@ -747,14 +734,6 @@ EOF
 make start
 '''
       .trim();
-}
-
-String _readyMessage(NetworkConfigFile config) {
-  final network = _networkLabel(config.networkId);
-  final nodeCount = config.nodes.length;
-  return 'Configured network $network with $nodeCount node '
-      '${nodeCount == 1 ? 'entry' : 'entries'}. Probe the coordinator to '
-      'verify availability.';
 }
 
 String _requiredSingleLine(String value, String field) {

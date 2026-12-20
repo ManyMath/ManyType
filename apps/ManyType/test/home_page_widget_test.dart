@@ -167,6 +167,8 @@ void main() {
       ],
     );
     addTearDown(relations.dispose);
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: relations,
@@ -179,6 +181,10 @@ void main() {
     expect(find.text('Due date'), findsOneWidget);
     expect(find.text('Date'), findsOneWidget);
     expect(find.text('due-date'), findsNothing);
+    // The sidebar's Sync row has no status line while sync is not set up:
+    // that is the normal state, not one to flag.
+    expect(find.bySemanticsLabel('Open sync settings'), findsOneWidget);
+    expect(find.text('Not configured'), findsNothing);
   });
 
   testWidgets('compact workspace has no overflow at a phone viewport', (

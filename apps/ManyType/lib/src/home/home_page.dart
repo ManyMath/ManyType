@@ -635,7 +635,10 @@ class _WorkspaceSidebar extends ConsumerWidget {
               MListTile(
                 leading: const MIcon(MIconData.refresh, size: 16),
                 title: const Text('Sync'),
-                subtitle: Text(_syncSummary(syncState.status)),
+                subtitle: switch (_syncAttention(syncState.status)) {
+                  final note? => Text(note),
+                  null => null,
+                },
                 semanticLabel: 'Open sync settings',
                 onTap: onOpenSync,
                 style: const MListTileStyleDelta(
@@ -950,8 +953,6 @@ class _EmptyDetailHint extends StatelessWidget {
   }
 }
 
-/// A header badge for sync states that need attention. Settled states are
-/// reported by the Sync row in the sidebar.
 /// The header's sync badge, or null when sync needs no attention. The
 /// [compact] form is short enough to share a phone's header row with the
 /// name and its buttons.
@@ -960,7 +961,7 @@ Widget? _syncAttentionBadge(SyncUiState state, {bool compact = false}) {
     SyncUiStatus.failed => (MBadgeVariant.destructive, 'Sync error'),
     SyncUiStatus.probing => (
       MBadgeVariant.secondary,
-      compact ? 'Checking' : 'Probing...',
+      compact ? 'Testing' : 'Testing...',
     ),
     SyncUiStatus.syncing => (
       MBadgeVariant.secondary,
@@ -985,10 +986,24 @@ String _syncSummary(SyncUiStatus status) => switch (status) {
     kIsWeb ? 'Unavailable in browser' : 'Unavailable on this platform',
   SyncUiStatus.unconfigured => 'Not configured',
   SyncUiStatus.ready => 'Configured',
-  SyncUiStatus.probing => 'Checking connection',
-  SyncUiStatus.syncing => 'Sync in progress',
-  SyncUiStatus.probeSucceeded => 'Connection healthy',
+  SyncUiStatus.probing => 'Testing connection',
+  SyncUiStatus.syncing => 'Syncing',
+  SyncUiStatus.probeSucceeded => 'Connected',
   SyncUiStatus.syncSucceeded => 'Up to date',
   SyncUiStatus.localChangesPending => 'Waiting to sync',
   SyncUiStatus.failed => 'Needs attention',
+};
+
+/// The Sync row's second line: only for a state worth a look. Not set up,
+/// set up, connected and up to date are normal and get none.
+String? _syncAttention(SyncUiStatus status) => switch (status) {
+  SyncUiStatus.probing ||
+  SyncUiStatus.syncing ||
+  SyncUiStatus.localChangesPending ||
+  SyncUiStatus.failed => _syncSummary(status),
+  SyncUiStatus.unsupported ||
+  SyncUiStatus.unconfigured ||
+  SyncUiStatus.ready ||
+  SyncUiStatus.probeSucceeded ||
+  SyncUiStatus.syncSucceeded => null,
 };
