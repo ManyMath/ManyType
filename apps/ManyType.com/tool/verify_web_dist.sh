@@ -36,13 +36,23 @@ required_files=(
   index.html
   404.html
   assets/site.css
-  assets/brand/fonts/inter/OFL.txt
-  assets/brand/fonts/inter/PROVENANCE.json
+  assets/brand/fonts/manrope/OFL.txt
+  assets/brand/fonts/manrope/PROVENANCE.json
+  assets/brand/fonts/manrope/manrope-var.woff2
   assets/brand/fonts/jetbrains-mono/OFL.txt
   assets/brand/fonts/jetbrains-mono/PROVENANCE.json
   assets/brand/marks/manytype.svg
   assets/brand/og.png
-  assets/hero.png
+  assets/shots/desktop-light.png
+  assets/shots/desktop-dark.png
+  assets/shots/desktop-2-light.png
+  assets/shots/desktop-2-dark.png
+  assets/shots/web-light.png
+  assets/shots/web-dark.png
+  assets/shots/phone-light.png
+  assets/shots/phone-dark.png
+  assets/shots/phone-2-light.png
+  assets/shots/phone-2-dark.png
   home/index.html
   home/flutter_bootstrap.js
   home/main.dart.js
@@ -56,7 +66,9 @@ for relative_path in "${required_files[@]}"; do
   }
 done
 
-python3 "$script_dir/verify_font_notices.py" "$dist_dir/assets/brand/fonts"
+python3 "$script_dir/verify_font_notices.py" "$dist_dir/assets/brand/fonts" manrope jetbrains-mono
+# The showcase markup in the page matches showcase.json and the shots.
+python3 "$script_dir/showcase.py" "$site_root/site" --check
 
 grep -Fq '<meta name="robots" content="noindex">' "$dist_dir/404.html" || {
   echo "distribution 404 page must be excluded from indexing" >&2
@@ -112,7 +124,7 @@ curl --fail --silent --show-error "http://127.0.0.1:$port/assets/site.css" \
   --output "$download_dir/styles.css"
 curl --fail --silent --show-error "http://127.0.0.1:$port/assets/brand/marks/manytype.svg" \
   --output "$download_dir/manytype-mark.svg"
-curl --fail --silent --show-error "http://127.0.0.1:$port/assets/hero.png" \
+curl --fail --silent --show-error "http://127.0.0.1:$port/assets/shots/desktop-light.png" \
   --output "$download_dir/manytype-workspace.png"
 curl --fail --silent --show-error "http://127.0.0.1:$port/home/main.dart.js" \
   --output "$download_dir/main.dart.js"
@@ -135,7 +147,7 @@ if ! grep -Fq '<svg' "$download_dir/manytype-mark.svg"; then
 fi
 preview_magic="$(od -An -tx1 -N8 "$download_dir/manytype-workspace.png" | tr -d '[:space:]')"
 if [[ "$preview_magic" != "89504e470d0a1a0a" ]]; then
-  echo "/assets/hero.png is not a valid PNG image" >&2
+  echo "/assets/shots/desktop-light.png is not a valid PNG image" >&2
   exit 1
 fi
 for javascript in main.dart.js drift_worker.dart.js; do

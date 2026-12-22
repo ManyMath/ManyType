@@ -1,0 +1,37 @@
+{
+  "product": "ManyType",
+  "hero": {
+    "desktop": {
+      "shot": "desktop",
+      "alt": "ManyType on the Linux desktop with the demo workspace: a sidebar with the Projects and Reading list collections, a list of pages, and the Run my own sync server project open with Active and Self-hosting labels, a checklist and server commands"
+    },
+    "phone": {
+      "shot": "phone",
+      "alt": "ManyType in a phone browser showing the Start here page, which explains pages, types and properties, and collections"
+    }
+  },
+  "platforms": [
+    {
+      "platform": "web",
+      "shot": "web",
+      "url": "manytype.com/home/",
+      "title": "In the browser",
+      "caption": "Collections list pages with their statuses.",
+      "alt": "ManyType in the browser with the Projects collection open, listing four projects with Active, Planning and Done statuses"
+    },
+    {
+      "platform": "desktop",
+      "shot": "desktop-2",
+      "title": "Desktop app",
+      "caption": "Start notes from templates.",
+      "alt": "ManyType on the Linux desktop with the Weekly check-in meeting note open: a link to its project and its template, an agenda, a decision and two action items, one ticked"
+    },
+    {
+      "platform": "phone",
+      "shot": "phone-2",
+      "title": "Phone",
+      "caption": "Checklists, labels and due dates.",
+      "alt": "ManyType in a phone browser with the Weekend on the coast project open: Planning and Travel labels, a due date and a checklist with two of four items ticked"
+    }
+  ]
+}

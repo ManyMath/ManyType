@@ -1,0 +1,47 @@
+{
+  "repo": "https://github.com/ManyMath/ManyType",
+  "libraries": [
+    {
+      "name": "anytype",
+      "kind": "dart",
+      "url": "https://pub.dev/packages/anytype",
+      "summary": "Create and open Anytype accounts, store and edit their objects, and sync them with any-sync."
+    },
+    {
+      "name": "anytype_flutter",
+      "kind": "dart",
+      "url": "https://pub.dev/packages/anytype_flutter",
+      "summary": "Use the anytype package in a Flutter app, with its QUIC transport built for each platform."
+    },
+    {
+      "name": "manytype_core",
+      "kind": "dart",
+      "url": "https://pub.dev/packages/manytype_core",
+      "summary": "Derive keys, encrypt and sign changes, and build Anytype object trees in pure Dart."
+    },
+    {
+      "name": "manytype_protocol",
+      "kind": "dart",
+      "url": "https://pub.dev/packages/manytype_protocol",
+      "summary": "Read and write Anytype's sync and block messages as Dart classes."
+    },
+    {
+      "name": "manytype_quic_ffi",
+      "kind": "crate",
+      "url": "https://github.com/ManyMath/ManyType/tree/main/packages/anytype_flutter/rust",
+      "summary": "Talk to an any-sync network over QUIC from Dart through a small C interface."
+    },
+    {
+      "name": "manytype_server",
+      "kind": "crate",
+      "url": "https://github.com/ManyMath/ManyType/tree/main/rust/manytype_server",
+      "summary": "Run a whole Anytype sync network as one program on your own machine."
+    },
+    {
+      "name": "manytype",
+      "kind": "repo",
+      "url": "https://github.com/ManyMath/ManyType/tree/main/packages/manytype_cli",
+      "summary": "Create, edit, list and sync Anytype objects from a terminal."
+    }
+  ]
+}

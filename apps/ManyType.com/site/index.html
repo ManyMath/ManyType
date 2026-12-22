@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ManyType | Pages, types, and links</title>
-  <meta name="description" content="Organize pages with types, properties, and links in ManyType. Changes are encrypted and stored on your device.">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f6f4">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101512">
+  <title>ManyType | Anytype-compatible server and client</title>
+  <meta name="description" content="ManyType is an Anytype-compatible server and multi-account client for the web, desktop and mobile.">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#090b0a">
   <link rel="canonical" href="https://manytype.com/">
   <meta property="og:title" content="ManyType">
-  <meta property="og:description" content="Organize pages with types, properties, and links in ManyType. Changes are encrypted and stored on your device.">
+  <meta property="og:description" content="ManyType is an Anytype-compatible server and multi-account client for the web, desktop and mobile.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://manytype.com/">
   <meta property="og:image" content="https://manytype.com/assets/brand/og.png">
@@ -17,7 +17,7 @@
   <link rel="icon" type="image/svg+xml" href="/assets/brand/marks/manytype.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/raster/favicon-32.png">
   <link rel="preload" href="/assets/brand/fonts/latinmodern/lmroman10-bold.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/assets/brand/fonts/inter/inter-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/brand/fonts/manrope/manrope-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/brand/tokens/manymath-brand.css">
   <link rel="stylesheet" href="/assets/brand/tokens/fonts.css">
   <link rel="stylesheet" href="/assets/brand/tokens/fallbacks.css">
@@ -28,9 +28,10 @@
   <header class="site-header">
     <a class="brand" href="/" aria-label="ManyType home"><img src="/assets/brand/marks/manytype.svg" alt="" width="30" height="30"><span>ManyType</span></a>
     <nav aria-label="Primary">
-      <a href="#capabilities">Capabilities</a>
-      <a href="#family">Products</a>
-      <a class="cta" href="/home/">Open ManyType</a>
+      <!-- github -->
+      <a class="github" href="https://github.com/ManyMath/ManyType"><svg class="github-mark" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span>Star on GitHub</span></a>
+      <!-- /github -->
+      <a class="cta" href="/home/">Open<span class="cta-more"> ManyType</span></a>
     </nav>
   </header>
 
@@ -38,80 +39,180 @@
     <section class="hero wrap" aria-labelledby="hero-title">
       <div class="hero-grid">
         <div>
-          <p class="eyebrow">Pages, types, and links</p>
-          <h1 id="hero-title">Give your notes structure.</h1>
-          <p class="summary">Create pages, add types and properties, and link related information. Changes are encrypted and stored on your device.</p>
+          <h1 id="hero-title" class="long">Anytype&#8209;compatible server and multi&#8209;account client.</h1>
+          <p class="summary">The ManyType server and client are designed to be compatible with the official Anytype codebase: use their client with our server and vice versa. Not affiliated with Anytype.</p>
           <div class="hero-actions">
-            <a class="button button-primary" href="/home/">Open ManyType <span aria-hidden="true">→</span></a>
+            <a class="button button-primary" href="/home/">Open ManyType</a>
             <a class="button button-quiet" href="#family">Explore our tools</a>
           </div>
         </div>
-        <figure class="app-frame" aria-label="ManyType preview">
-          <div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><span>manytype - workspace</span></div>
-          <!-- Add <source media="(prefers-color-scheme: dark)"> when dark-theme screenshots are available (BRAND.md section 4). -->
-          <img src="/assets/hero.png" alt="Pages, types, and properties in ManyType" width="1280" height="900" fetchpriority="high">
+        <!-- showcase:hero -->
+        <figure class="showcase" aria-label="ManyType on desktop and phone">
+          <a class="shot shot-desktop" href="/assets/shots/desktop-light.png" title="Enlarge">
+            <picture>
+              <source srcset="/assets/shots/desktop-dark.png" media="(prefers-color-scheme: dark)">
+              <img src="/assets/shots/desktop-light.png" alt="ManyType on the Linux desktop with the demo workspace: a sidebar with the Projects and Reading list collections, a list of pages, and the Run my own sync server project open with Active and Self-hosting labels, a checklist and server commands" width="2304" height="1440" fetchpriority="high">
+            </picture>
+          </a>
+          <a class="shot shot-phone phone" href="/assets/shots/phone-light.png" title="Enlarge">
+            <picture>
+              <source srcset="/assets/shots/phone-dark.png" media="(prefers-color-scheme: dark)">
+              <img src="/assets/shots/phone-light.png" alt="ManyType in a phone browser showing the Start here page, which explains pages, types and properties, and collections" width="780" height="1688" loading="lazy">
+            </picture>
+          </a>
         </figure>
+        <script src="/assets/showcase.js" defer></script>
+        <!-- /showcase:hero -->
       </div>
     </section>
 
-    <section class="band" id="capabilities" aria-labelledby="cap-title">
+    <section class="band" id="platforms" aria-labelledby="platforms-title">
       <div class="wrap">
-        <p class="eyebrow">Capabilities</p>
-        <h2 id="cap-title">Organize and connect your pages</h2>
+        <h2 id="platforms-title">On desktop, phone and web</h2>
+        <p class="lede">Runs on Android, iOS, Linux, macOS, Windows and the web.</p>
+        <!-- showcase:platforms -->
+        <div class="platforms">
+          <figure class="platform platform-desktop">
+            <a class="shot frame" href="/assets/shots/desktop-2-light.png" title="Enlarge">
+              <picture>
+                <source srcset="/assets/shots/desktop-2-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="/assets/shots/desktop-2-light.png" alt="ManyType on the Linux desktop with the Weekly check-in meeting note open: a link to its project and its template, an agenda, a decision and two action items, one ticked" width="2304" height="1440" loading="lazy">
+              </picture>
+            </a>
+            <figcaption><strong>Desktop app.</strong> Start notes from templates.</figcaption>
+          </figure>
+          <figure class="platform platform-phone">
+            <a class="shot phone" href="/assets/shots/phone-2-light.png" title="Enlarge">
+              <picture>
+                <source srcset="/assets/shots/phone-2-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="/assets/shots/phone-2-light.png" alt="ManyType in a phone browser with the Weekend on the coast project open: Planning and Travel labels, a due date and a checklist with two of four items ticked" width="780" height="1688" loading="lazy">
+              </picture>
+            </a>
+            <figcaption><strong>Phone.</strong> Checklists, labels and due dates.</figcaption>
+          </figure>
+          <figure class="platform platform-web">
+            <a class="shot browser" href="/assets/shots/web-light.png" title="Enlarge">
+              <span class="browser-bar"><span>manytype.com/home/</span></span>
+              <picture>
+                <source srcset="/assets/shots/web-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="/assets/shots/web-light.png" alt="ManyType in the browser with the Projects collection open, listing four projects with Active, Planning and Done statuses" width="2304" height="1440" loading="lazy">
+              </picture>
+            </a>
+            <figcaption><strong>In the browser.</strong> Collections list pages with their statuses.</figcaption>
+          </figure>
+        </div>
+        <!-- /showcase:platforms -->
+      </div>
+    </section>
+
+    <section class="band" id="compat" aria-labelledby="compat-title">
+      <div class="wrap">
+        <h2 id="compat-title">Works with Anytype</h2>
+        <p class="lede">ManyType reads and writes Anytype's objects and syncs over its any-sync protocol.</p>
         <div class="cols">
-          <div class="col"><h3>Pages and types</h3><p>Add types and properties to give pages a consistent structure.</p></div>
-          <div class="col"><h3>Links between pages</h3><p>Use a page property to point one page at another.</p></div>
-          <div class="col"><h3>Encrypted on device</h3><p>Changes are encrypted and stored on your device. Native apps can connect for sync; the browser editor works locally.</p></div>
+          <div class="col"><h3>Your pages</h3><p>Pages, types, properties, statuses, tags, collections and templates work as they do in Anytype.</p></div>
+          <div class="col"><h3>Your blocks</h3><p>Text, headings, checklists, lists, toggles, code, dividers and links.</p></div>
+          <div class="col"><h3>Encrypted</h3><p>Every change is signed and encrypted on your device with keys from your recovery phrase.</p></div>
         </div>
       </div>
     </section>
 
-    <section class="dark-band" aria-labelledby="principle-title">
+    <section class="band" id="self-host" aria-labelledby="self-host-title">
       <div class="wrap">
-        <p class="eyebrow">Sync status</p>
-        <h2 id="principle-title">See whether your workspace is connected.</h2>
-        <p>Native apps show whether sync is configured, pending, or complete. New accounts start locally. The browser editor does not sync.</p>
+        <h2 id="self-host-title">Run your own sync server</h2>
+        <div class="cols">
+          <div class="col"><h3>ManyType server</h3><p><a href="https://github.com/ManyMath/ManyType/tree/main/rust/manytype_server">manytype_server</a> runs the coordinator, consensus, file and sync nodes of an Anytype network in one process. Its data lives in one directory, with no MongoDB, Redis or S3 to set up.</p></div>
+          <div class="col"><h3>Anytype's own servers</h3><p>If you already host a network with Anytype's any-sync servers, ManyType joins it with the client.yml file the official apps use.</p></div>
+          <div class="col"><h3>Backups</h3><p>Back up the server with one command and restore it anywhere. Your recovery phrase brings your account back on any device.</p></div>
+        </div>
       </div>
     </section>
+
+    <!-- opensource -->
+    <section class="band band-stage" id="opensource" aria-labelledby="opensource-title">
+      <div class="wrap">
+        <h2 id="opensource-title">Open source</h2>
+        <p class="lede">ManyType and every library it is built from are open source.</p>
+        <p class="oss-repo"><a href="https://github.com/ManyMath/ManyType">github.com/ManyMath/ManyType</a></p>
+        <ul class="oss-list">
+          <li>
+            <h3><a href="https://pub.dev/packages/anytype">anytype</a></h3>
+            <p class="oss-kind">Dart package</p>
+            <p class="oss-summary">Create and open Anytype accounts, store and edit their objects, and sync them with any-sync.</p>
+            <code>dart pub add anytype</code>
+          </li>
+          <li>
+            <h3><a href="https://pub.dev/packages/anytype_flutter">anytype_flutter</a></h3>
+            <p class="oss-kind">Dart package</p>
+            <p class="oss-summary">Use the anytype package in a Flutter app, with its QUIC transport built for each platform.</p>
+            <code>dart pub add anytype_flutter</code>
+          </li>
+          <li>
+            <h3><a href="https://pub.dev/packages/manytype_core">manytype_core</a></h3>
+            <p class="oss-kind">Dart package</p>
+            <p class="oss-summary">Derive keys, encrypt and sign changes, and build Anytype object trees in pure Dart.</p>
+            <code>dart pub add manytype_core</code>
+          </li>
+          <li>
+            <h3><a href="https://pub.dev/packages/manytype_protocol">manytype_protocol</a></h3>
+            <p class="oss-kind">Dart package</p>
+            <p class="oss-summary">Read and write Anytype&#x27;s sync and block messages as Dart classes.</p>
+            <code>dart pub add manytype_protocol</code>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/ManyType/tree/main/packages/anytype_flutter/rust">manytype_quic_ffi</a></h3>
+            <p class="oss-kind">Rust crate</p>
+            <p class="oss-summary">Talk to an any-sync network over QUIC from Dart through a small C interface.</p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/ManyType/tree/main/rust/manytype_server">manytype_server</a></h3>
+            <p class="oss-kind">Rust crate</p>
+            <p class="oss-summary">Run a whole Anytype sync network as one program on your own machine.</p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/ManyType/tree/main/packages/manytype_cli">manytype</a></h3>
+            <p class="oss-kind">Repository</p>
+            <p class="oss-summary">Create, edit, list and sync Anytype objects from a terminal.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+    <!-- /opensource -->
 
     <section class="band" id="family" aria-labelledby="family-title">
       <div class="wrap">
-        <p class="eyebrow">From ManyMath</p>
         <h2 id="family-title">Explore our tools</h2>
-        <div class="eco-grid">
-          <article class="eco-card featured">
-            <img src="/assets/brand/marks/manytype.svg" alt=""><p class="cat">Knowledge</p><h3>ManyType</h3>
-            <p>Organize pages with types, properties, and links, stored on your device.</p>
-            <a href="/home/">Open ManyType <span aria-hidden="true">→</span></a>
-          </article>
-          <article class="eco-card">
-            <img src="/assets/brand/marks/manymath.svg" alt=""><p class="cat">Mathematics</p><h3>ManyMath</h3>
-            <p>Write LaTeX and preview the typeset document on your device.</p>
-            <a href="https://manymath.com/">Visit ManyMath <span aria-hidden="true">↗</span></a>
-          </article>
-          <article class="eco-card">
-            <img src="/assets/brand/marks/manymatrix.svg" alt=""><p class="cat">Communication</p><h3>ManyMatrix</h3>
-            <p>A Matrix client for rooms, direct messages, and threads.</p>
-            <a href="https://manymatrix.com/">Visit ManyMatrix <span aria-hidden="true">↗</span></a>
-          </article>
-          <article class="eco-card">
-            <img src="/assets/brand/marks/manykee.svg" alt=""><p class="cat">Credentials</p><h3>ManyKee</h3>
-            <p>Open and edit KeePass vaults in your browser.</p>
-            <a href="https://manykee.com/">Visit ManyKee <span aria-hidden="true">↗</span></a>
-          </article>
-          <article class="eco-card">
-            <img src="/assets/brand/marks/manytier.svg" alt=""><p class="cat">Networking</p><h3>ManyTier</h3>
-            <p>Manage ZeroTier-compatible networks, peers, and controllers.</p>
-            <a href="https://manytier.com/">Visit ManyTier <span aria-hidden="true">↗</span></a>
-          </article>
-        </div>
+        <!-- family -->
+        <ul class="eco-list">
+          <li>
+            <img src="/assets/brand/marks/manymath.svg" alt="" width="28" height="28">
+            <h3><a href="https://manymath.com/">ManyMath</a></h3>
+            <p>A LaTeX editor with a live preview.</p>
+          </li>
+          <li>
+            <img src="/assets/brand/marks/manymatrix.svg" alt="" width="28" height="28">
+            <h3><a href="https://manymatrix.com/">ManyMatrix</a></h3>
+            <p>A multi-account Matrix client.</p>
+          </li>
+          <li>
+            <img src="/assets/brand/marks/manykee.svg" alt="" width="28" height="28">
+            <h3><a href="https://manykee.com/">ManyKee</a></h3>
+            <p>A KeePass client for shared vaults.</p>
+          </li>
+          <li>
+            <img src="/assets/brand/marks/manytier.svg" alt="" width="28" height="28">
+            <h3><a href="https://manytier.com/">ManyTier</a></h3>
+            <p>A ZeroTier client and controller.</p>
+          </li>
+        </ul>
+        <!-- /family -->
       </div>
     </section>
   </main>
 
   <footer>
     <div class="wrap foot">
-      <span>ManyType by ManyMath LLC</span>
+      <span>ManyType by <a href="https://manymath.com/about/">ManyMath LLC</a></span>
       <img src="/assets/brand/marks/family-lockup.svg" alt="ManyMath product family">
     </div>
   </footer>
