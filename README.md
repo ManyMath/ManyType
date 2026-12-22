@@ -52,9 +52,8 @@ cargo audit
 
 Private CI runs these validation lanes in `.gitea/workflows/`. The optional
 Docker oracle needs a separately provisioned runner and configuration. The ManyType app depends
-on ManyUI through a pinned commit of its repository on the ManyMath Gitea
-(ssh://git@ssh.manymath.com:2222/sneurlax/manyui.git), where ManyUI comes
-from for now, so a ManyType clone and access to that Gitea are enough to
+on ManyUI through a pinned commit of its public git repository
+(https://github.com/ManyMath/ManyUI), so a single ManyType clone is enough to
 build and test. To work against a local ManyUI checkout at `../ManyUI`, add an
 untracked `pubspec_overrides.yaml` at the repository root; the root
 `pubspec.yaml` comment above `dependency_overrides` has the snippet.
